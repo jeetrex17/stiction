@@ -28,7 +28,7 @@ FILMS = {   # recording, view, from and to in seconds, speed, caption
         (log(stop="4"), "tool", 13.2, 16.6, 1, "The first one has moved 9 mm. The fork runs into it, and the arm has to stop"),
         (log(turn="0.8"), "boxes", 32.0, 33.8, .4, "2. The table turns in 0.8 s instead of 3 s"),
         (log(turn="0.8"), "tool", 33.6, 36.4, 1, "The next cassette has moved in its box. The fork runs into it again"),
-        (log(park="0_5_1"), "landing", 21.4, 26.0, 1.5, "3. Parks 5 mm and 1 degree off. The cassette lands 9.6 mm off. The limit is 5"),
+        (log(park="0_5_1"), "landing", 21.4, 26.0, 1.5, "3. Parks 5 mm and 1 degree off. The cassette lands 9.5 mm off. The limit is 5"),
         (log(accel="4.5"), "landing", 19.9, 23.4, .7, "4. The arm carries too hard, 4.5 m/s². The cassette slides and lands 29 mm off")],
 }
 

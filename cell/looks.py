@@ -81,3 +81,32 @@ def quat(T):
                   [R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1], np.trace(R)]]) / 3
     x, y, z, w = np.linalg.eigh(K)[1][:, -1]
     return np.array([w, x, y, z]) * (1 if w >= 0 else -1)
+
+
+VIEWS = {   # camera position, look at, lens (mm, for a 36 mm wide picture), hidden parts, rides on the robot?
+    "aisle": ((2.20, 1.75, 1.45), (.72, -1.10, .02), 22, (), False),
+    "dock": ((2.10, -2.45, 1.35), (.36, .20, .12), 25, (), False),
+    "tool": ((-1.62, -1.92, 1.05), (.30, .18, .20), 26, ("process_tool",), False),
+    "landing": ((-.95, -.55, .62), (.02, .38, .12), 38, ("process_tool",), False),
+    "pickup": ((-.50, -.72, .72), (.36, .00, .19), 40, ("process_tool",), False),
+    "boxes": ((-1.05, -.95, 1.95), (-.02, -.04, 1.03), 45, ("lotbox_lid", "opener", "process_tool"), True),
+}
+
+
+def base_of(row):
+    """x, y and turn of the robot in one row of a recording. In a recording of job.py it stands still."""
+    return row[55:58] if len(row) > 55 else PARKED
+
+
+def snapshot(row):
+    """[(name, mesh file, 4x4 pose)] for every part, at one row of a recorded trip or job."""
+    lid = row[58] if len(row) > 58 else 0
+    fork = np.eye(4)
+    fork[:3, 3], fork[:3, :3] = row[1:4], row[4:13].reshape(3, 3)
+    out = [(name.removeprefix("look_"), file, T) for name, file, T in static(L.LID_OPEN * float(lid), row[19], base_of(row))]
+    out += Arm().at(row[13:19], base_of(row)) + [("fork", mesh("fork"), fork), ("mount", mesh("mount"), fork)]
+    for n in range(4):
+        T = np.eye(4)
+        T[:3, 3], T[:3, :3] = row[20 + 7 * n:23 + 7 * n], rotation(row[23 + 7 * n:27 + 7 * n])
+        out.append((f"cassette_{n}", mesh("cassette"), T))
+    return out

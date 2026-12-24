@@ -69,6 +69,39 @@ def springs(shake_hz=d.SHAKE_HZ, damping=d.DAMPING):
     return K, 2 * damping * np.sqrt(K * np.diag(M))
 
 
+class Motors:
+    """The torque of each joint at every time step. Both simulators use this, so they get the same arm."""
+    def follow(self, fork_path, dt, shake_hz=d.SHAKE_HZ, damping=d.DAMPING):
+        self.plan = joint_plan(fork_path)
+        self.speed = np.gradient(self.plan, dt, axis=0)
+        self.stiff, self.damp = springs(shake_hz, damping)
+        # The motors already allow for the arm's own weight. It changes slowly, so work it out every 10 ms.
+        rows, every = np.arange(len(self.plan)), round(0.010 / dt)
+        some = np.array([dynamics(q)[1] for q in self.plan[::every]])
+        self.hold = np.array([np.interp(rows, rows[::every], h) for h in some.T]).T
+        self.over = False
+
+    def push(self, k, q, speed):
+        """Joint torques for time step k. Notes if any joint went over its torque or speed limit."""
+        self.torque = self.hold[k] + self.stiff * (self.plan[k] - q) + self.damp * (self.speed[k] - speed)
+        self.going = speed
+        self.over |= ((np.abs(self.torque) > TORQUE_LIMIT) | (np.abs(speed) > SPEED_LIMIT)).any(-1)
+        return np.clip(self.torque, -TORQUE_LIMIT, TORQUE_LIMIT)
+
+    def worst(self):
+        """The joint furthest over its limit right now, and by how much. Only for a single arm."""
+        share = np.abs([self.torque / TORQUE_LIMIT, self.going / SPEED_LIMIT])
+        kind, joint = np.unravel_index(share.argmax(), share.shape)
+        value, limit = ((self.torque, TORQUE_LIMIT), (np.degrees(self.going), np.degrees(SPEED_LIMIT)))[kind]
+        return dict(joint=int(joint) + 1, what=("torque", "speed")[kind], unit=("N m", "degrees/s")[kind],
+                    value=float(value[joint]), limit=float(limit[joint]))
+
+
+def fork_pose(q, base=BASE):
+    """Where the fork really is, for one or many sets of joint angles."""
+    return arm.links(q, base)[-1] @ FORK
+
+
 def parts():
     """The arm and fork as simulator links, starting from a link called base. Only the fork can touch things."""
     def inertial(mass, com, I):                             # Genesis ignores a rotated inertia, so give it none
@@ -85,8 +118,8 @@ def parts():
         s += (f'<link name="link{i}">{inertial(*link)}</link><joint name="joint{i}" type="revolute"><parent link="{parent}"/>'
               f'<child link="link{i}"/>{origin(*place)}<axis xyz="0 0 1"/>'
               f'<limit lower="-6.3" upper="6.3" effort="{TORQUE_LIMIT[i - 1]}" velocity="10"/></joint>')
-    boxes = "".join(f'<collision>{origin(c, (0, 0, 0))}<geometry><box size="{b[0]} {b[1]} {b[2]}"/></geometry></collision>'
-                    for _, c, b in d.fork_boxes())
+    boxes = "".join(f'<collision name="{name}">{origin(c, (0, 0, 0))}<geometry><box size="{b[0]} {b[1]} {b[2]}"/></geometry></collision>'
+                    for name, c, b in d.fork_boxes())
     s += f'<link name="fork">{inertial(*TOOL)}{boxes}</link>'
     return s + (f'<joint name="grip" type="fixed"><parent link="link6"/><child link="fork"/>{origin(FORK[:3, 3], (H, 0, 0))}'
                 '</joint>')

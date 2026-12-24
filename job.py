@@ -115,20 +115,20 @@ class Job:
 
 def table_parts():
     """The turntable as a simulator link: a disc with four open boxes. Their lids are only in the pictures."""
-    def box(c, s, k):
+    def box(name, c, s, k):
         turn = k * np.pi / 2
         x, y = np.cos(turn) * c[0] - np.sin(turn) * c[1], np.sin(turn) * c[0] + np.cos(turn) * c[1]
         shape = f'<origin xyz="{x} {y} {c[2]}" rpy="0 0 {turn}"/><geometry><box size="{s[0]} {s[1]} {s[2]}"/></geometry>'
-        return f"<collision>{shape}</collision>"
+        return f'<collision name="{name}_{k}">{shape}</collision>'
 
     (w, l), wall, high = L.BOX_BOTTOM, 0.004, 0.060
     shapes = ""
     for k in range(4):
         x, y, z = -L.BOX_OUT, -L.BOX_SIDE, L.HOLDER
-        shapes += box((x, y, z + L.BOX_FLOOR / 2), (w, l, L.BOX_FLOOR), k)
+        shapes += box("floor", (x, y, z + L.BOX_FLOOR / 2), (w, l, L.BOX_FLOOR), k)
         for s in (-1, 1):
-            shapes += box((x + s * (w - wall) / 2, y, z + high / 2), (wall, l, high), k)
-            shapes += box((x, y + s * (l - wall) / 2, z + high / 2), (w, wall, high), k)
+            shapes += box(f"side{s}", (x + s * (w - wall) / 2, y, z + high / 2), (wall, l, high), k)
+            shapes += box(f"end{s}", (x, y + s * (l - wall) / 2, z + high / 2), (w, wall, high), k)
     return ('<link name="table"><inertial><mass value="20"/>'
             f'<inertia ixx="1" iyy="1" izz="{TABLE_INERTIA}" ixy="0" ixz="0" iyz="0"/></inertial>{shapes}</link>'
             '<joint name="turn" type="revolute"><parent link="post"/><child link="table"/><axis xyz="0 0 1"/>'

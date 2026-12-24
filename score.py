@@ -33,13 +33,18 @@ def predicted_slide(transfer, mu, dt=1e-4):
     return slide_for(transfer.carry.position(np.minimum(t, transfer.carry.time)), mu, dt)
 
 
+def on_fork(cassette, fork, F):
+    """How far the bars are from their place on the rails, in mm, along the fork's own x, y and z.
+    Follows the middle of the bars' undersides. On a perfect carry it stays above the fork's reference point."""
+    rail = np.array([0, 0, d.BAR_BOTTOM])
+    gap = cassette[:, :3] + rotation(cassette[:, 3:]) @ rail - fork - F @ rail
+    return (gap[:, None] @ F)[:, 0] * 1000
+
+
 def ride(t, cassette, fork, F, shelf=0.0):
     """What happened between leaving the shelf and touching the stand, seen from the fork.
     cassette: position and quaternion. fork, F: the fork's position and rotation."""
-    # Follow the middle of the bars' undersides. On a perfect carry it stays above the fork's reference point.
-    rail = np.array([0, 0, d.BAR_BOTTOM])
-    gap = cassette[:, :3] + rotation(cassette[:, 3:]) @ rail - fork - F @ rail
-    rel = (gap[:, None] @ F)[:, 0] * 1000
+    rel = on_fork(cassette, fork, F)
 
     # The ride starts when the cassette is off the shelf and its bars lie on the rails. Being knocked upward is no ride.
     on_rails = (np.abs(rel) < [d.GAP * 1000 + 1, d.BAR[1] / 2 * 1000, 1]).all(axis=1)

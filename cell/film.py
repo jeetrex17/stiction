@@ -1,7 +1,7 @@
 """Realistic pictures and video of a recorded trip or job, drawn by Blender. Nothing is simulated again.
   Blender -b --factory-startup -P cell/film.py -- runs/FILE.npy still NAME SECONDS VIEW
   Blender -b --factory-startup -P cell/film.py -- runs/FILE.npy frames FOLDER VIEW START END SPEED     one shot of a video, 24 pictures a second
-Views are listed in VIEWS. "tool" and "landing" look out from inside the tool, so the tool itself is hidden.
+Views are listed in cell/looks.py. "tool" and "landing" look out from inside the tool, so the tool itself is hidden.
 "boxes" rides along with the robot and hides the lids, to show the cassettes inside."""
 import os
 import sys
@@ -10,28 +10,22 @@ import numpy as np
 from mathutils import Matrix
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import arm
-import layout as L
 import looks
+from looks import VIEWS
 from scene import Cell, area, camera, dress, settings, video_settings
 
 QUICK = os.environ.get("QUICK")
-VIEWS = {   # camera position, look at, lens, hidden parts, rides on the robot?
-    "aisle": ((2.20, 1.75, 1.45), (.72, -1.10, .02), 22, (), False),
-    "dock": ((2.10, -2.45, 1.35), (.36, .20, .12), 25, (), False),
-    "tool": ((-1.62, -1.92, 1.05), (.30, .18, .20), 26, ("process_tool",), False),
-    "landing": ((-.95, -.55, .62), (.02, .38, .12), 38, ("process_tool",), False),
-    "boxes": ((-1.05, -.95, 1.95), (-.02, -.04, 1.03), 45, ("lotbox_lid", "opener", "process_tool"), True),
-}
+
 
 class Film:
     def __init__(self, file, video):
         self.log = np.load(file)
         self.c = Cell()
         one = self.c.o.pop("cassette")
-        self.cassettes = [one] + [one.copy() for _ in range(3)]
-        for o in self.cassettes[1:]:
-            bpy.context.scene.collection.objects.link(o)
+        for n in range(4):
+            self.c.o[f"cassette_{n}"] = o = one if n == 0 else one.copy()
+            if n:
+                bpy.context.scene.collection.objects.link(o)
         for at, to, size, watts, colour in (                       # soft light over the whole bay
                 ((1.1, -1.6, 1.80), (1.1, -1.6, 0), (2.6, 3.0), 95, (1, .98, .95)), ((1.2, .6, 1.80), (.6, .3, 0), (2.4, 2.0), 75, (1, .98, .95)),
                 ((-1.6, -1.6, 1.75), (0, 0, 0), (1.6, 1.0), 45, (1, .98, .95)), ((2.3, 1.2, 1.3), (.6, 0, 0), (1.0, 1.2), 22, (.85, .93, 1))):
@@ -56,20 +50,10 @@ class Film:
     def pose(self, t):
         """Put everything where it was at time t."""
         row = self.log[min(np.searchsorted(self.log[:, 0], t), len(self.log) - 1)]
-        base = row[55:58] if len(row) > 55 else looks.PARKED
-        lid = row[58] if len(row) > 58 else 0
         if self.rides:
-            bpy.context.scene.camera.matrix_world = Matrix(looks.robot_pose(base).tolist()) @ self.eye
-        places = [(n.removeprefix("look_"), T) for n, _, T in looks.static(L.LID_OPEN * float(lid), row[19], base)]
-        places += [(n, T) for n, _, T in self.c.robot.at(row[13:19], base)]
-        fork = np.eye(4)
-        fork[:3, 3], fork[:3, :3] = row[1:4], row[4:13].reshape(3, 3)
-        for name, T in places + [("fork", fork), ("mount", fork)]:
+            bpy.context.scene.camera.matrix_world = Matrix(looks.robot_pose(looks.base_of(row)).tolist()) @ self.eye
+        for name, _, T in looks.snapshot(row):
             self.c.o[name].matrix_world = Matrix(np.asarray(T).tolist())
-        for n, o in enumerate(self.cassettes):
-            T = np.eye(4)
-            T[:3, 3], T[:3, :3] = row[20 + 7 * n:23 + 7 * n], looks.rotation(row[23 + 7 * n:27 + 7 * n])
-            o.matrix_world = Matrix(T.tolist())
 
     def save(self, path):
         bpy.context.scene.render.filepath = path

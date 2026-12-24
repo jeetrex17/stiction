@@ -32,3 +32,7 @@ The models are already built, so you only need Blender to change them or render 
     blender -b --factory-startup -P cell/clearance.py -- trip
 
 `python films.py trip` and `python films.py mistakes` make the two trip films from recorded trips. They take about ten minutes each. If Blender is not in the Mac Applications folder, set `BLENDER` to its path.
+
+## The side-by-side videos
+
+`python both.py` draws them from recorded trips. It runs in the Genesis environment, starts Gazebo through pixi, and needs both simulators installed. It uses a font that comes with macOS.

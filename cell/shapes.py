@@ -16,6 +16,8 @@ MATERIALS = {   # name: (linear RGB, metallic, roughness, alpha)
     "yellow":   ((.85, .52, .010), 0.0, .50, 1), "green":   ((.02, .50, .10), 0.0, .35, 1),
     "blue":     ((.010, .15, .60), 0.0, .35, 1), "glass":   ((.05, .07, .08), 0.0, .06, 1),
     "ur_blue":  ((.20, .43, .62), 0.0, .40, 1), "light":    ((1, 1, 1), 0.0, .5, 1),
+    "lamp_red": ((.16, .012, .010), 0.0, .25, 1), "lamp_amber": ((.22, .12, .008), 0.0, .25, 1),
+    "lamp_green": ((.05, .80, .16), 0.0, .25, 1),
 }
 
 
@@ -33,6 +35,9 @@ def material(name):
     if name == "light":
         b.inputs["Emission Color"].default_value = (1, .98, .95, 1)
         b.inputs["Emission Strength"].default_value = 6
+    if name == "lamp_green":                    # the one lamp of the signal tower that is on
+        b.inputs["Emission Color"].default_value = (*rgb, 1)
+        b.inputs["Emission Strength"].default_value = 2
     m.diffuse_color = (*rgb, 1)
     return m
 
@@ -118,6 +123,26 @@ class Part:
         elif not closed:
             bm.faces.new([ring[0] for ring in v]), bm.faces.new([ring[-1] for ring in v])
         self._add(bm, mat)
+
+    def join(self, other, where):
+        """Add a moved copy of another part. The other part is left as it was."""
+        tmp = bpy.data.meshes.new("tmp")
+        other.bm.to_mesh(tmp)
+        slot = []
+        for mat in other.slots:
+            if mat not in self.slots:
+                self.slots.append(mat)
+            slot.append(self.slots.index(mat))
+        start = len(self.bm.faces)
+        self.bm.from_mesh(tmp)
+        bpy.data.meshes.remove(tmp)
+        self.bm.faces.ensure_lookup_table()
+        self.bm.verts.ensure_lookup_table()
+        new = self.bm.faces[start:]
+        for f in new:
+            f.material_index = slot[f.material_index]
+        for v in {v for f in new for v in f.verts}:
+            v.co = where @ v.co
 
     def screw(self, at, r=.004, axis=(0, 0, 1), mat="dark"):
         at, axis = Vector(at), Vector(axis).normalized()

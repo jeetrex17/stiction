@@ -17,7 +17,7 @@ import design as d
 import robot
 from cell import layout as L
 from motion import Profile
-from score import judge, landing, ride
+from score import judge, landing, ride, rotation
 
 QUINTIC = 5.7735                     # peak acceleration of a quintic move is this times distance / time^2
 TOUCH = 0.15                         # peak acceleration for picking up and setting down
@@ -25,6 +25,7 @@ BELOW, CLEAR, OUT = -0.010, 0.020, 0.270      # fork under the bars, just lifted
 BACK = 0.100                         # pull a lifted cassette back this far, out from under the open lid
 TRAVEL = 0.290                       # cassette height that clears the box walls
 TURN_TIME, LID_TIME = 3.0, 1.0       # a quarter turn of the table, opening or closing a lid
+STOW = (-0.12, 0.400)                # y from the box centre, and height: fork parked above the closed box while driving
 BOX = np.array([L.ROBOT[0] - L.BOX_OUT, L.ROBOT[1] - L.BOX_SIDE])          # centre of the box facing the stands
 SHELF = L.FLOOR + L.TABLE_Z + L.HOLDER + L.BOX_FLOOR                       # height of a cassette in its box
 TARGETS = [d.STROKE, 0.0]            # y of the stand for each cassette, far one first
@@ -32,16 +33,24 @@ TARGETS = [d.STROKE, 0.0]            # y of the stand for each cassette, far one
 
 class Job:
     """A list of straight fork moves and table turns, one after another."""
-    def __init__(self, accel=1.5, other=0.8):
-        """accel: peak acceleration of the sideways carry. other: of empty and up-and-down moves."""
-        self.other, self.steps, self.t = other, [], 0.0
-        self.at, self.angle = np.array([*(BOX - [0, OUT]), TRAVEL]), 0.0
+    def __init__(self, accel=1.5, other=0.8, turn_time=TURN_TIME, begin=0.0, stowed=False):
+        """accel: peak acceleration of the sideways carry. other: of empty and up-and-down moves.
+        stowed: start with the fork above the box, as it is while the robot drives."""
+        self.other, self.turn_time, self.steps, self.t = other, turn_time, [], begin
+        self.at = np.array([*(BOX + [0, STOW[0]]), STOW[1]] if stowed else [*(BOX - [0, OUT]), TRAVEL])
         self.first, self.carries, self.turns, self.lids = self.at, [], [], []
+        self.enters, self.lifts, self.leaves = [], [], []          # for each cassette: when the fork moves in under it,
+                                                                   # starts to lift, and is clear of it again
         self.wait(0.5)
+        if stowed:
+            self.move(y=BOX[1] - OUT)
+            self.move(z=TRAVEL)
         self.lid(1)
         for n, y in enumerate(TARGETS):
             self.move(z=SHELF + BELOW)
+            self.enters.append(self.t)
             self.move(y=BOX[1])
+            self.lifts.append(self.t)
             self.move(z=SHELF + CLEAR, accel=TOUCH)
             self.move(z=TRAVEL)
             self.wait(0.2)
@@ -55,6 +64,7 @@ class Job:
             self.move(z=BELOW, accel=TOUCH)
             self.wait(0.2)
             self.move(y=y - OUT)
+            self.leaves.append(self.t)
             self.move(z=TRAVEL)
             self.move(y=BOX[1] - OUT)
             self.move(x=BOX[0])
@@ -79,8 +89,8 @@ class Job:
         self.t += seconds
 
     def turn(self):
-        self.turns.append((Profile("quintic", np.pi / 2, TURN_TIME), self.t))
-        self.t += TURN_TIME
+        self.turns.append((Profile("quintic", np.pi / 2, self.turn_time), self.t))
+        self.t += self.turn_time
 
     def lid(self, way):
         """Open (1) or close (-1) the lid of the box facing the stands."""
@@ -103,8 +113,8 @@ class Job:
         return sum(move.position(np.clip(t - start, 0, move.time)) for move, start in self.lids)
 
 
-def table_urdf():
-    """The turntable: a disc with four open boxes. Their lids are only in the pictures."""
+def table_parts():
+    """The turntable as a simulator link: a disc with four open boxes. Their lids are only in the pictures."""
     def box(c, s, k):
         turn = k * np.pi / 2
         x, y = np.cos(turn) * c[0] - np.sin(turn) * c[1], np.sin(turn) * c[0] + np.cos(turn) * c[1]
@@ -119,10 +129,10 @@ def table_urdf():
         for s in (-1, 1):
             shapes += box((x + s * (w - wall) / 2, y, z + high / 2), (wall, l, high), k)
             shapes += box((x, y + s * (l - wall) / 2, z + high / 2), (w, wall, high), k)
-    return ('<robot name="table"><link name="base"/><link name="table"><inertial><mass value="20"/>'
+    return ('<link name="table"><inertial><mass value="20"/>'
             f'<inertia ixx="1" iyy="1" izz="{TABLE_INERTIA}" ixy="0" ixz="0" iyz="0"/></inertial>{shapes}</link>'
-            '<joint name="turn" type="revolute"><parent link="base"/><child link="table"/><axis xyz="0 0 1"/>'
-            '<limit lower="-10" upper="10" effort="1000" velocity="10"/></joint></robot>')
+            '<joint name="turn" type="revolute"><parent link="post"/><child link="table"/><axis xyz="0 0 1"/>'
+            '<limit lower="-10" upper="10" effort="1000" velocity="10"/></joint>')
 
 
 TABLE_INERTIA = 2.0                  # kg m^2, estimate. The motor also allows for the three cassettes on board during the turn:
@@ -137,7 +147,7 @@ def run(job, mu=d.FRICTION, dt=0.0005, shake_hz=d.SHAKE_HZ, damping=d.DAMPING):
     scene, grip = start(mu, dt)
     add_stands(scene, grip)
     file = f"{tempfile.mkdtemp()}/table.urdf"
-    open(file, "w").write(table_urdf())
+    open(file, "w").write(f'<robot name="table"><link name="post"/>{table_parts()}</robot>')
     centre = np.array([*L.ROBOT[:2], L.FLOOR + L.TABLE_Z])
     table = scene.add_entity(gs.morphs.URDF(file=file, pos=centre, fixed=True), material=grip())
     cassettes = [add_cassette(scene, grip) for _ in range(4)]
@@ -172,26 +182,67 @@ def turned(a):
     return np.array([[np.cos(a), -np.sin(a), 0], [np.sin(a), np.cos(a), 0], [0, 0, 1]])
 
 
-def score(log):
-    """Judge both moved cassettes, and measure how far any cassette shifted in its box before it was picked up."""
+SHIFTED = 1.0, 0.5                   # a waiting cassette counts as shifted beyond this many mm or degrees
+
+
+def in_box(log, n):
+    """Where cassette n is, seen from its place in its box: x, y, z in mm, its turn about z and its whole turn in degrees."""
+    c = log[:, 20 + 7 * n:27 + 7 * n]
+    base = log[:, 55:58] if log.shape[1] > 55 else np.array([[*L.ROBOT[:2], 0]])       # x, y and turn of the robot
+    a = log[:, 19] + base[:, 2] - n * np.pi / 2
+    cos, sin, none = np.cos(a), np.sin(a), 0 * a
+    box = np.array([[cos, -sin, none], [sin, cos, none], [none, none, none + 1]]).transpose(2, 0, 1)
+    place = (np.c_[c[:, :2] - base[:, :2], c[:, 2]][:, None] @ box)[:, 0] - [-L.BOX_OUT, -L.BOX_SIDE, SHELF]
+    R = box.transpose(0, 2, 1) @ rotation(c[:, 3:])
+    whole = np.arccos(np.clip((np.trace(R, axis1=1, axis2=2) - 1) / 2, -1, 1))
+    return place * 1000, np.degrees(np.arctan2(R[:, 1, 0], R[:, 0, 0])), np.degrees(whole)
+
+
+def score(log, job):
+    """Judge both moved cassettes, each on its own. Then say, for all four, how they stood in their boxes.
+    If the arm stopped, only the cassette it was busy with and the ones after it are affected."""
     if not np.isfinite(log).all():
-        return dict(outcome="invalid", cassettes=[], waiting_shift_mm=float("nan"))
-    t, F, over = log[:, 0], log[:, 4:13].reshape(-1, 3, 3), log[-1, 54] > 0
-    out, shift = [], 0
+        return dict(outcome="invalid", cassettes=[], boxes=[], shifted=[], waiting_shift_mm=float("nan"))
+    t, F, over = log[:, 0], log[:, 4:13].reshape(-1, 3, 3), log[:, 54] > 0
+    stopped = t[over.argmax()] if over.any() else np.inf
+    moved, boxes = [], []
     for n in range(4):
-        c, waiting = log[:, 20 + 7 * n:27 + 7 * n], slice(None)
-        if n < len(TARGETS):
-            ridden, landed = ride(t, c, log[:, 1:4], F, SHELF), landing(t, c, TARGETS[n])
-            word = judge(ridden, landed, over)
-            if ridden:
-                waiting = slice(0, ridden.pop("on").start)
-            out.append(dict(landed, **(ridden or {}), outcome=word))
-        x, y = (c[waiting, :2] - L.ROBOT[:2]).T          # seen from the turning table
-        cos, sin = np.cos(log[waiting, 19]), np.sin(log[waiting, 19])
-        seen = np.c_[cos * x + sin * y, cos * y - sin * x]
-        shift = max(shift, np.linalg.norm(seen - seen[0], axis=1).max() * 1000)
-    bad = [r["outcome"] for r in out if r["outcome"] != "placed"] + (["shifted in its box"] if shift > 1 else [])
-    return dict(outcome=bad[0] if bad else "placed", cassettes=out, waiting_shift_mm=shift)
+        c = log[:, 20 + 7 * n:27 + 7 * n]
+        place, yaw, turn = in_box(log, n)
+        waiting = t < job.enters[n] if n < len(TARGETS) else t > 0
+        far = np.linalg.norm(place, axis=1)
+        i = np.flatnonzero(waiting)[-1]                  # the last moment before the fork reaches for it
+        boxes.append(dict(zip(("x_mm", "y_mm", "z_mm"), place[i]), turn_deg=yaw[i],
+                          most_mm=far[waiting].max(), most_deg=turn[waiting].max()))
+        if n >= len(TARGETS):
+            continue
+        if stopped < job.enters[n]:
+            moved.append(dict(outcome="not reached"))
+            continue
+        ridden = ride(t[i:], c[i:], log[i:, 1:4], F[i:], SHELF)
+        lifted = i + ridden.pop("on").start if ridden else min(np.searchsorted(t, stopped), len(t) - 1)
+        push = dict(pushed_mm=np.linalg.norm(place[i:lifted + 1] - place[i], axis=1).max())      # while the fork moved in
+        if stopped < job.leaves[n] and not ridden:
+            moved.append(dict(push, outcome="pickup failed"))
+            continue
+        landed = landing(t, c, TARGETS[n])
+        moved.append(dict(landed, **(ridden or {}), **push, outcome=judge(ridden, landed, stopped < job.leaves[n])))
+    bad = [r["outcome"] for r in moved if r["outcome"] != "placed"]
+    return dict(outcome="arm stopped" if over.any() else bad[0] if bad else "placed", cassettes=moved, boxes=boxes,
+                shifted=[n + 1 for n, b in enumerate(boxes) if b["most_mm"] > SHIFTED[0] or b["most_deg"] > SHIFTED[1]],
+                waiting_shift_mm=max(b["most_mm"] for b in boxes))
+
+
+def report(result):
+    """The score in words."""
+    for n, r in enumerate(result["cassettes"], 1):
+        line = f"  cassette {n}: {r['outcome']}"
+        if "slide_mm" in r:
+            line += f", slid {r['slide_mm']:.2f} mm on the fork, landed {r['place_error_mm']:.2f} mm off"
+        print(line)
+    for n, b in enumerate(result["boxes"], 1):
+        print(f"  box {n}: cassette moved up to {b['most_mm']:.2f} mm and {b['most_deg']:.2f} degrees"
+              + (f", ended at x {b['x_mm']:+.1f}, y {b['y_mm']:+.1f} mm" if n in result["shifted"] else ""))
 
 
 if __name__ == "__main__":
@@ -202,12 +253,10 @@ if __name__ == "__main__":
     a = p.parse_args()
     clock, job = time.time(), Job(a.accel, a.other)
     log = run(job, a.mu)
-    result = score(log)
+    result = score(log, job)
     os.makedirs("runs", exist_ok=True)
     name = f"runs/job_accel{a.accel:g}_other{a.other:g}_mu{a.mu:g}"
     np.save(name + ".npy", log)
     json.dump(dict(seconds=job.t, **result), open(name + ".json", "w"), indent=1, default=float)
-    print(f"{name}: {result['outcome']}, {job.t:.1f} s (took {time.time() - clock:.0f} s to simulate), "
-          f"cassettes shifted at most {result['waiting_shift_mm']:.2f} mm in their boxes")
-    for n, r in enumerate(result["cassettes"], 1):
-        print(f"  cassette {n}: {r['outcome']}, slid {r.get('slide_mm', 0):.2f} mm on the fork, landed {r['place_error_mm']:.2f} mm off")
+    print(f"{name}: {result['outcome']}, {job.t:.1f} s (took {time.time() - clock:.0f} s to simulate)")
+    report(result)

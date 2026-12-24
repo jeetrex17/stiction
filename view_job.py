@@ -34,7 +34,7 @@ def put(thing, T):
 
 
 robot = looks.Arm()
-cell = [add(file, T) for _, file, T in looks.static()]
+cell = [add(file, T) for _, file, T in looks.static(tool=False)]
 joints = [add(file, T) for _, file, T in robot.at(L.START)]
 fork, mount = add(looks.mesh("fork")), add(looks.mesh("mount"))
 cassettes = [add(looks.mesh("cassette")) for _ in range(4)]
@@ -45,7 +45,7 @@ scene.build()
 
 def draw(row):
     t = np.array(row[0])
-    for thing, (_, _, T) in zip(cell, looks.static(L.LID_OPEN * float(job.open(t)), row[19])):
+    for thing, (_, _, T) in zip(cell, looks.static(L.LID_OPEN * float(job.open(t)), row[19], tool=False)):
         put(thing, T)
     for thing, (_, _, T) in zip(joints, robot.at(row[13:19])):
         put(thing, T)

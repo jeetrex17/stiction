@@ -19,6 +19,7 @@ for name in sys.argv[sys.argv.index("--") + 1:]:
     c = Cell()
     c.fork(y, z)
     c.o["cassette"].matrix_world = shift(0, y, z)
+    c.o["process_tool"].hide_render = True              # the camera stands inside it
     area((-1.6, -1.6, 1.75), (0, 0, 0), (1.6, 1.0), 45)
     area((.2, -.4, 1.80), (.2, -.2, 0), (2.4, 1.6), 55)
     area((-1.9, .9, 1.2), (0, .2, .1), (.8, 1.2), 14, (.85, .93, 1))

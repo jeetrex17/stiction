@@ -29,3 +29,6 @@ The models are already built, so you only need Blender to change them or render 
     blender -b --factory-startup -P cell/build.py
     blender -b --factory-startup -P cell/render.py -- cell fork
     blender -b --factory-startup -P cell/clearance.py
+    blender -b --factory-startup -P cell/clearance.py -- trip
+
+`python films.py trip` and `python films.py mistakes` make the two trip films from recorded trips. They take about ten minutes each. If Blender is not in the Mac Applications folder, set `BLENDER` to its path.

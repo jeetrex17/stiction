@@ -20,13 +20,22 @@ def at(x=0, y=0, z=0, rx=0, rz=0):
     return arm.pose((x, y, z), (rx, 0, rz))
 
 
-def static(lid_open=0, turn=0):
+PARKED = (*L.ROBOT[:2], 0)                                # x, y and turn of the robot at the stands
+
+
+def robot_pose(base=PARKED):
+    return at(base[0], base[1], L.FLOOR, rz=base[2])
+
+
+def static(lid_open=0, turn=0, base=PARKED, tool=True):
     """lid_open: how far the opener has lifted the lid of the box facing the stands, in degrees.
-    turn: turntable angle in radians."""
-    robot = at(L.ROBOT[0], L.ROBOT[1], L.FLOOR)                 # the robot stands on the floor
+    turn: turntable angle in radians. base: x, y and turn of the robot.
+    tool: False leaves out the tool, for cameras that stand inside it."""
+    robot = robot_pose(base)
     post = robot @ at(z=L.TABLE_Z)                              # the pedestal and the opener do not turn
     table = post @ at(rz=turn)
-    out = [(n, n, at()) for n in ("stands", "process_tool", "room")]
+    out = [(n, n, at()) for n in ("stands", "process_tool", "room") if tool or n != "process_tool"]
+    out.append(("rack", "rack", robot_pose((*L.RACK[:2], np.radians(L.RACK[2]))) @ np.linalg.inv(robot_pose())))
     out += [("base", "base", robot), ("housing", "housing", robot @ at(z=L.HOUSING_Z)),
             ("turntable", "turntable", table), ("pedestal", "pedestal", post)]
     swing = np.radians(-lid_open)
@@ -51,9 +60,17 @@ class Arm:
         self.q, self.error = arm.solve(T, self.q, self.base)
         return self.at(self.q)
 
-    def at(self, q):
+    def at(self, q, base=PARKED):
+        T = robot_pose(base) @ at(z=L.FLANGE_Z)
         return [("arm_" + n, mesh("arm_" + n), link @ arm.pose(*off))
-                for link, (n, off) in zip(arm.links(q, self.base), arm.MESHES.items())]
+                for link, (n, off) in zip(arm.links(q, T), arm.MESHES.items())]
+
+
+def rotation(q):
+    """(w, x, y, z) to a rotation matrix."""
+    w, x, y, z = q
+    return np.array([[1-2*(y*y+z*z), 2*(x*y-w*z), 2*(x*z+w*y)], [2*(x*y+w*z), 1-2*(x*x+z*z), 2*(y*z-w*x)],
+                     [2*(x*z-w*y), 2*(y*z+w*x), 1-2*(x*x+y*y)]])
 
 
 def quat(T):

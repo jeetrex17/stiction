@@ -69,8 +69,8 @@ def springs(shake_hz=d.SHAKE_HZ, damping=d.DAMPING):
     return K, 2 * damping * np.sqrt(K * np.diag(M))
 
 
-def urdf():
-    """The arm and fork for the simulator. Only the fork can touch things."""
+def parts():
+    """The arm and fork as simulator links, starting from a link called base. Only the fork can touch things."""
     def inertial(mass, com, I):                             # Genesis ignores a rotated inertia, so give it none
         values = zip("ixx ixy ixz iyy iyz izz".split(), I[np.triu_indices(3)])
         return (f'<inertial><origin xyz="{com[0]} {com[1]} {com[2]}"/><mass value="{mass}"/><inertia '
@@ -79,7 +79,7 @@ def urdf():
     def origin(xyz, rpy):
         return '<origin xyz="%.10g %.10g %.10g" rpy="%.10g %.10g %.10g"/>' % (*xyz, *rpy)
 
-    s = '<robot name="arm"><link name="base"/>'
+    s = '<link name="base"/>'
     for i, (link, place) in enumerate(zip(BODIES, arm.JOINTS), 1):
         parent = f"link{i - 1}" if i > 1 else "base"
         s += (f'<link name="link{i}">{inertial(*link)}</link><joint name="joint{i}" type="revolute"><parent link="{parent}"/>'
@@ -89,4 +89,8 @@ def urdf():
                     for _, c, b in d.fork_boxes())
     s += f'<link name="fork">{inertial(*TOOL)}{boxes}</link>'
     return s + (f'<joint name="grip" type="fixed"><parent link="link6"/><child link="fork"/>{origin(FORK[:3, 3], (H, 0, 0))}'
-                '</joint></robot>')
+                '</joint>')
+
+
+def urdf():
+    return f'<robot name="arm">{parts()}</robot>'

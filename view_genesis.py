@@ -20,7 +20,7 @@ def add(file, T=np.eye(4)):
                                            collision=False, file_meshes_are_zup=True))
 
 
-for _, file, T in looks.static():
+for _, file, T in looks.static(tool=False):
     add(file, T)
 robot = looks.Arm()
 joints = [add(file, T) for _, file, T in robot.poses(*log[0, 1:3])]

@@ -148,3 +148,12 @@ def settings(size, samples, studio=False):
     s.world.use_nodes = True
     s.world.node_tree.nodes["Background"].inputs[0].default_value = (.85, .9, 1, 1)
     s.world.node_tree.nodes["Background"].inputs[1].default_value = .55 if studio else .15
+
+
+def video_settings(size, samples=32):
+    """Blender's quick renderer, about one second a picture. Good enough for video."""
+    settings(size, 1)
+    s = bpy.context.scene
+    s.render.engine = "BLENDER_EEVEE"
+    s.eevee.taa_render_samples = samples
+    s.eevee.use_raytracing = True

@@ -1,5 +1,5 @@
 """Does the scoring notice when something goes wrong?  python check_score.py   (no simulator needed)
-Starts from a perfect transfer, breaks one thing at a time, and checks what the score says."""
+Starts from a perfect transfer or job, breaks one thing at a time, and checks what the score says."""
 import numpy as np
 import design as d
 from motion import Transfer
@@ -39,3 +39,62 @@ for name, result, want in tests:
 slipped = broken(slice(up[0] + 50, up[0] + 100), 3, .004)["slide_mm"]
 print(f"{'slips 4 mm sideways during the lift':40s} slide {slipped:.1f} mm")
 assert abs(slipped - 4) < .1
+
+
+# The same for the whole job, with four cassettes on the table
+import job as whole
+from cell import layout as L
+
+plan = whole.Job()
+t = np.arange(.002, plan.t, .002)
+good = np.zeros((len(t), 55))
+good[:, 0], good[:, 1:4], good[:, 19] = t, plan.fork(t), plan.table(t)
+good[:, [4, 8, 12]] = 1
+for n in range(4):
+    a = good[:, 19] - n * np.pi / 2                      # riding round in its box
+    cos, sin = np.cos(a), np.sin(a)
+    x, y = -L.BOX_OUT, -L.BOX_SIDE
+    good[:, 20 + 7 * n:23 + 7 * n] = np.c_[L.ROBOT[0] + cos * x - sin * y, L.ROBOT[1] + sin * x + cos * y, 0 * t + whole.SHELF]
+    good[:, 23 + 7 * n], good[:, 26 + 7 * n] = np.cos(a / 2), np.sin(a / 2)
+    if n < 2:
+        ride = (t > plan.lifts[n]) & (good[:, 3] > 0) & (t < plan.leaves[n])
+        good[ride, 20 + 7 * n:23 + 7 * n] = good[ride, 1:4]
+        good[ride, 22 + 7 * n] = np.where(t[ride] < plan.carries[n][0], np.maximum(good[ride, 3], whole.SHELF), good[ride, 3])
+        after = t > t[ride][-1]
+        good[after, 20 + 7 * n:23 + 7 * n] = 0, whole.TARGETS[n], 0
+        good[ride | after, 23 + 7 * n:27 + 7 * n] = 1, 0, 0, 0
+
+
+def spoiled(*changes, stop=None):
+    """changes: (from second, to second, column, value to add). stop: when the arm hits a limit and freezes."""
+    log = good.copy()
+    for start, end, column, value in changes:
+        log[(t >= start) & (t < end), column] += value
+    if stop:
+        k = np.searchsorted(t, stop)
+        log[k:, 1:] = log[k, 1:]
+        log[k:, 54] = 1
+    return whole.score(log, plan)
+
+
+def names(result):
+    return result["outcome"], [r["outcome"] for r in result["cassettes"]], result["shifted"]
+
+
+end, reach, back = plan.t, plan.enters[0], plan.leaves[0]
+quarter = good.copy()
+quarter[:, 44], quarter[:, 47] = np.cos((good[:, 19] - np.pi) / 2), np.sin((good[:, 19] - np.pi) / 2)      # cassette 4
+tests = [("whole job, nothing wrong", spoiled(), ("placed", ["placed"] * 2, [])),
+         ("a waiting cassette is turned 90 degrees", whole.score(quarter, plan), ("placed", ["placed"] * 2, [4])),
+         ("a waiting cassette hangs 30 mm up", spoiled((0, end + 1, 43, .030)), ("placed", ["placed"] * 2, [4])),
+         ("the fork knocks cassette 1 up, arm stops", spoiled((reach + .5, end + 1, 22, .005), stop=reach + .6),
+          ("arm stopped", ["pickup failed", "not reached"], [])),
+         ("the arm stops while carrying cassette 1", spoiled(stop=plan.carries[0][0] + 1),
+          ("arm stopped", ["over limits", "not reached"], [])),
+         ("the arm stops after cassette 1 is delivered", spoiled(stop=back + .1), ("arm stopped", ["placed", "not reached"], [])),
+         ("cassette 1 lands 8 mm off, arm stops at 2", spoiled((back - 1.5, end + 1, 21, .008), stop=plan.enters[1] + .5),
+          ("arm stopped", ["off target", "pickup failed"], []))]
+for name, result, want in tests:
+    got = names(result)
+    print(f"{name:45s} {got[0]}, {got[1]}, shifted {got[2]}")
+    assert got == want, f"expected {want}"

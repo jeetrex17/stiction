@@ -36,16 +36,19 @@ def predicted_slide(transfer, mu, dt=1e-4):
 def ride(t, cassette, fork, F, shelf=0.0):
     """What happened between leaving the shelf and touching the stand, seen from the fork.
     cassette: position and quaternion. fork, F: the fork's position and rotation."""
-    up = np.flatnonzero(cassette[:, 2] > shelf + 2e-4)
+    # Follow the middle of the bars' undersides. On a perfect carry it stays above the fork's reference point.
+    rail = np.array([0, 0, d.BAR_BOTTOM])
+    gap = cassette[:, :3] + rotation(cassette[:, 3:]) @ rail - fork - F @ rail
+    rel = (gap[:, None] @ F)[:, 0] * 1000
+
+    # The ride starts when the cassette is off the shelf and its bars lie on the rails. Being knocked upward is no ride.
+    on_rails = (np.abs(rel) < [d.GAP * 1000 + 1, d.BAR[1] / 2 * 1000, 1]).all(axis=1)
+    up = np.flatnonzero((cassette[:, 2] > shelf + 2e-4) & on_rails)
     if not len(up):
         return None
     down = np.flatnonzero(cassette[up[0]:, 2] <= 2e-4)
     on = slice(up[0], up[0] + down[0] if len(down) else None)
-
-    # Follow the middle of the bars' undersides. On a perfect carry it stays above the fork's reference point.
-    rail = np.array([0, 0, d.BAR_BOTTOM])
-    gap = cassette[on, :3] + rotation(cassette[on, 3:]) @ rail - fork[on] - F[on] @ rail
-    rel = (gap[:, None] @ F[on])[:, 0] * 1000
+    rel = rel[on]
     heel = (d.HEEL_FRONT + d.BODY[1] / 2) * 1000
     return dict(on=on, slide_mm=np.linalg.norm(rel[:, :2] - rel[0, :2], axis=1).max(),
                 furthest_back_mm=rel[:, 1].min(), furthest_forward_mm=rel[:, 1].max(),

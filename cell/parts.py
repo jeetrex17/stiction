@@ -61,8 +61,8 @@ def mount():
 
 
 # Lot boxes of the mobile robot
-def _box_rings():
-    bottom, seam, top = (round_rect(*s, r) for s, r in ((L.BOX_BOTTOM, .022), (L.BOX_SEAM, .026), (L.BOX_TOP, .030)))
+def _box_rings(side=14, corner=6):
+    bottom, seam, top = (round_rect(*s, r, side, corner) for s, r in ((L.BOX_BOTTOM, .022), (L.BOX_SEAM, .026), (L.BOX_TOP, .030)))
     at = lambda a, b, h: a.lerp(b, h)
     edge = []
     for a, b in zip(bottom, seam):
@@ -358,26 +358,106 @@ def stands():
 
 
 def process_tool():
-    """Generic process tool front, our own design."""
+    """Generic process tool behind the two stands, our own design. The front faces +x, with a load opening behind each stand."""
     p = Part("process_tool")
     z = L.FLOOR
-    y = 1.10
-    for x0, x1 in ((-1.25, -.462), (-.455, .455), (.462, 1.25)):
-        p.span((x0, y, z + .10), (x1, y + .80, z + 2.0), "white", .008)
-    p.span((-1.24, y + .03, z), (1.24, y + .79, z + .10), "dark", .004)
-    p.span((-.300, y - .006, -.030), (.300, y + .004, .420), "grey", .010)        # load door
-    p.span((-.262, y - .009, .010), (.262, y - .003, .385), "glass", .012)
-    p.span((-.90, y - .030, .16), (-.60, y + .004, .40), "dark", .010)            # operator screen
-    p.span((-.885, y - .032, .178), (-.615, y - .029, .385), "screen", .002)
+    f, y0, y1, top = -.17, -.55, 1.05, z + 2.0          # front face, sides, roof
+    deep = f - .08                                      # back of the openings
+    p.span((-1.30, y0, z + .10), (deep, y1, top), "white", .008)
+    p.span((-1.28, y0 + .02, z), (f - .03, y1 - .02, z + .105), "dark", .004)     # kick plate
+    for a, b in ((y0, y0 + .012), (y1 - .012, y1)):     # edges of the front skin
+        p.span((deep - .01, a, z + .10), (f, b, top), "white", .003)
+    p.span((deep - .01, y0, top - .03), (f, y1, top), "white", .006)
+
+    # flat front panels round the openings: a grey sheet shows through the thin seams
+    for za, zb, spans in ((z + .10, 0, (y0, -.15, .25, .65, y1)),
+                          (0, .32, (y0, -.15)), (0, .32, (.15, .35)), (0, .32, (.65, y1)),
+                          (.32, top - .03, (y0, .25, .65, y1))):
+        for a, b in zip(spans, spans[1:]):
+            a, b = max(a, y0 + .012), min(b, y1 - .012)
+            p.span((deep, a, za), (f - .004, b, zb), "grey", 0)
+            p.span((f - .006, a + .002, za + .002), (f, b - .002, zb - .002), "white", .0015)
+
+    for c in (0, .5):                                   # load openings, 900 mm above the floor
+        a, b = c - .15, c + .15
+        p.span((deep, a, 0), (deep + .003, b, .32), "dark", 0)
+        for lo, hi in (((a, 0), (a + .004, .32)), ((b - .004, 0), (b, .32)), ((a, 0), (b, .004)), ((a, .316), (b, .32))):
+            p.span((deep, lo[0], lo[1]), (f - .002, hi[0], hi[1]), "dark", 0)
+        p.span((deep + .008, c - .128, .018), (deep + .018, c + .128, .296), "panel", .003)      # closed shutter
+        for k in range(1, 4):
+            h = .018 + k * .0695
+            p.span((deep + .017, c - .122, h), (deep + .019, c + .122, h + .004), "grey", 0)
+        p.span((deep + .018, c - .035, .040), (deep + .026, c + .035, .052), "steel", .002)
+        for lo, hi in (((a - .014, -.014), (a, .334)), ((b, -.014), (b + .014, .334)),
+                       ((a, -.014), (b, 0)), ((a, .32), (b, .334))):                           # frame
+            p.span((f - .002, lo[0], lo[1]), (f + .003, hi[0], hi[1]), "steel", .001)
+
+    p.span((f - .001, y0 + .014, .385), (f + .002, y1 - .014, .415), "blue", 0)
+    h = z + 1.45                                        # screen
+    p.span((f - .002, .72, h - .10), (f + .003, .98, h + .10), "dark", .002)
+    p.span((f + .002, .735, h - .085), (f + .004, .965, h + .085), "screen", 0)
     for i in range(4):
-        p.span((-.872, y - .0335, .345 - i * .040), (-.872 + .10 + .035 * (i % 3), y - .0318, .357 - i * .040), ("green", "blue", "blue", "yellow")[i], .0005)
-    for i, col in enumerate(("red", "yellow", "green")):
-        p.cylinder((-.75 + i * .06, y, .09), (-.75 + i * .06, y - .018, .09), .016, col, .003, sides=32)
-    for i in range(12):                         # louvres
-        p.span((.60, y - .004, -.62 + i * .022), (1.10, y + .002, -.61 + i * .022), "grey", .001)
-    p.span((-1.25, y - .003, .62), (1.25, y + .002, .66), "blue", .001)
-    for i, col in enumerate(("green", "yellow", "red")):                           # signal tower
-        p.cylinder((1.05, y + .10, 1.10 + i * .055), (1.05, y + .10, 1.152 + i * .055), .026, col, .003, sides=32)
+        p.span((f + .003, .750, h + .050 - i * .032), (f + .0045, .830 + .035 * (i % 3), h + .060 - i * .032),
+               ("green", "blue", "blue", "panel")[i], 0)
+    p.cylinder((f - .002, .85, .22), (f + .002, .85, .22), .034, "yellow", .001, sides=32)     # emergency stop
+    p.cylinder((f + .001, .85, .22), (f + .005, .85, .22), .020, "red", .0015, sides=32)
+    for y in (-.47, .72):                               # vents low down
+        for i in range(9):
+            v = z + .17 + i * .022
+            p.span((f - .001, y, v), (f + .002, y + .25, v + .009), "grey", 0)
+    x, y = -.30, .95                                    # signal tower
+    p.cylinder((x, y, top), (x, y, top + .09), .010, "steel", .001, sides=16)
+    for i, col in enumerate(("lamp_green", "lamp_amber", "lamp_red")):
+        p.cylinder((x, y, top + .09 + i * .055), (x, y, top + .142 + i * .055), .028, col, .003, sides=32)
+    p.cylinder((x, y, top + .254), (x, y, top + .268), .030, "dark", .003, sides=32)
+    return p.finish()
+
+
+def shelf_box():
+    """A closed lot box for the rack: same outline as lotbox_base and lotbox_lid, far fewer faces."""
+    p = Part("shelf_box")
+    bottom, edge, top = _box_rings(side=8, corner=3)
+    zt = L.BOX_H - .010
+    p.loft([[Vector((q.x, q.y, 0)) for q in bottom], edge], "boxbase", caps=(True, False))
+    p.loft([edge, [Vector((q.x, q.y, zt)) for q in top]], "boxlid", caps=(False, True))
+    _bead(p, edge, -.006, .005, "boxbase")
+    p.cylinder((0, 0, zt), (0, 0, L.BOX_H), .023, "boxlid", .001, sides=20)
+    for s in (-1, 1):
+        p.span((s * .046, -.098, zt - .001), (s * .110, .098, L.BOX_H - .003), "boxlid", .002)   # lid pads
+        p.span((s * .058, -.136, .040), (s * .080, -.120, .064), "dark", .001)                    # latches
+        p.span((s * .058, -.140, .056), (s * .080, -.132, .106), "steel", .001)
+    return p
+
+
+def rack():
+    """Storage rack for closed lot boxes, open towards +x."""
+    p = Part("rack")
+    z = L.FLOOR
+    x0, x1, y0, y1, top = -.72, -.17, -.50, 1.00, z + 1.95
+    for y in (y0, .23, y1 - .04):               # posts and feet
+        for x in (x0, x1 - .04):
+            p.span((x, y, z + .045), (x + .04, y + .04, top - .05), "white", .008)
+            p.cylinder((x + .02, y + .02, z), (x + .02, y + .02, z + .012), .020, "rubber", .002, sides=20)
+            p.cylinder((x + .02, y + .02, z + .010), (x + .02, y + .02, z + .048), .011, "steel", 0, sides=12)
+    p.span((x0, y0, top - .06), (x1 - .004, y1, top), "white", .012)                      # top
+    p.span((x0 + .002, y0 + .03, z + .07), (x0 + .018, y1 - .03, top - .05), "dark", .002)   # back panel
+    for y in (y0 + .008, y1 - .032):            # side rails tie the posts together
+        for h in (z + .07, top - .10):
+            p.span((x0 + .03, y, h), (x1 - .03, y + .024, h + .03), "white", .004)
+    shelves = [z + h for h in (.24, .66, 1.08, 1.50)]                             # top face of each
+    places = (-.2875, .0575, .4425, .7875)
+    for h in shelves:
+        p.span((x0 + .015, y0 + .015, h - .018), (x1 - .012, y1 - .015, h), "alu", .002)
+        p.span((x1 - .018, y0 + .04, h - .030), (x1 - .006, y1 - .04, h + .004), "steel", .002)   # front lip
+        for y in places:                        # one label per place
+            p.span((x1 - .007, y - .045, h - .025), (x1 - .003, y + .045, h - .003), "white", 0)
+            p.span((x1 - .004, y - .034, h - .018), (x1 - .002, y + .020, h - .010), "dark", 0)
+    p.span((x1 - .005, y0 + .06, top - .042), (x1, y1 - .06, top - .022), "blue", 0)
+    box = shelf_box()
+    turn = Matrix.Rotation(math.pi / 2, 4, "Z")                                   # latch side to the front
+    for k, n in ((0, 0), (0, 1), (0, 3), (1, 0), (1, 2), (1, 3), (2, 1), (2, 2), (3, 0), (3, 3)):
+        p.join(box, Matrix.Translation((-.38, places[n], shelves[k])) @ turn)
+    box.bm.free()
     return p.finish()
 
 
@@ -395,6 +475,10 @@ def room():
         p.span((-3.5 + i * 1.2 + .003, 1.95, z), (-2.3 + i * 1.2 - .003, 2.0, top), "white", .004)
     for i in range(5):                          # side wall behind the robot
         p.span((3.3, -3.4 + i * 1.1 + .003, z), (3.35, -2.3 + i * 1.1 - .003, top), "white", .004)
+    for i in range(5):                          # wall behind the tool
+        p.span((-3.55, -3.4 + i * 1.1 + .003, z), (-3.5, -2.3 + i * 1.1 - .003, top), "white", .004)
+    for i in range(6):                          # wall behind the storage rack
+        p.span((-3.5 + i * 1.2 + .003, -3.75, z), (-2.3 + i * 1.2 - .003, -3.7, top), "white", .004)
     for j in range(4):                          # neighbouring tools along that wall
         y = -3.1 + j * 1.15
         p.span((2.55, y, z + .08), (3.28, y + 1.10, z + 1.95), "panel", .010)
@@ -406,12 +490,12 @@ def room():
         for j in range(-3, 2):
             p.span((i * 1.2 + .03, j * 1.2 + .03, top), (i * 1.2 + 1.17, j * 1.2 + 1.17, top + .02), "panel", .004)
         p.span((i * 1.2 - .06, -3.5, top - .012), (i * 1.2 + .06, 2.4, top - .002), "light", .001)
-    # floor marking round the robot's parking place
-    x, y = L.ROBOT[:2]
-    for a, b in (((-.52, -.56), (.52, -.50)), ((-.52, .50), (.52, .56)), ((-.52, -.56), (-.46, .56)), ((.46, -.56), (.52, .56))):
-        p.span((x + a[0], y + a[1], z), (x + b[0], y + b[1], z + .0012), "yellow", 0)
+    # floor marking round the robot's two parking places: at the stands and at the storage rack
+    for x, y in (L.ROBOT[:2], L.RACK[:2]):
+        for a, b in (((-.52, -.56), (.52, -.50)), ((-.52, .50), (.52, .56)), ((-.52, -.56), (-.46, .56)), ((.46, -.56), (.52, .56))):
+            p.span((x + a[0], y + a[1], z), (x + b[0], y + b[1], z + .0012), "yellow", 0)
     return p.finish()
 
 
 ALL = [cassette, fork, mount, base, housing, turntable, pedestal, lotbox_base, lotbox_lid, opener,
-       stands, process_tool, room]
+       stands, process_tool, rack, room]

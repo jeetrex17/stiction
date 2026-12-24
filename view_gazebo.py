@@ -43,7 +43,7 @@ def full_world(mu, dt):
     world = world.replace('<model name="cassette"><link name="l">', '<model name="cassette"><link name="l">' + picture("p", looks.mesh("cassette")))
     world = world.replace('<link name="fork">', '<link name="fork">' + picture("f", looks.mesh("fork")) + picture("m", looks.mesh("mount")))
     extra = "".join(f'<model name="{n}"><static>true</static><pose>{numbers(T)}</pose><link name="l">{picture("p", f)}</link></model>'
-                    for n, f, T in looks.static())
+                    for n, f, T in looks.static(tool=False))
     y, z = -Transfer.OUT, Transfer.CLEAR
     extra += "".join(f'<model name="{n}"><pose>{numbers(T)}</pose><link name="l"><gravity>false</gravity>{picture("p", f)}</link></model>'
                      for n, f, T in looks.Arm().poses(y, z))

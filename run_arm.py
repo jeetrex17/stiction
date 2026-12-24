@@ -10,18 +10,20 @@ from run_genesis import start, add_stands, add_cassette
 
 COLUMNS = ("fork_x " + " ".join(f"r{i}{j}" for i in "xyz" for j in "xyz") + " "        # extra columns: fork sideways,
            + " ".join(f"q{i}" for i in range(1, 7)) + " "                              # its rotation, joint angles,
-           + " ".join(f"torque{i}" for i in range(1, 7)) + " over").split()            # torques, limit exceeded yet?
+           + " ".join(f"torque{i}" for i in range(1, 7)) + " over").split()            # torques asked for, limit exceeded yet?
 
 
 class Arm:
     """The arm in the simulator. Make it, build the scene, call ready(), then step(k) once per time step."""
+    dofs = None                                        # which of the body's joints are the arm's. None means all
+
     def __init__(self, scene, grip):
         file = f"{tempfile.mkdtemp()}/arm.urdf"
         open(file, "w").write(robot.urdf())
         self.body = scene.add_entity(gs.morphs.URDF(file=file, pos=robot.BASE[:3, 3], fixed=True), material=grip())
 
     def ready(self, fork_path, dt, shake_hz=d.SHAKE_HZ, damping=d.DAMPING):
-        self.body.set_dofs_armature(np.zeros(6))       # Genesis adds extra joint inertia unless told not to
+        self.body.set_dofs_armature(np.zeros(6), self.dofs)       # Genesis adds extra joint inertia unless told not to
         self.plan = robot.joint_plan(fork_path)
         self.speed = np.gradient(self.plan, dt, axis=0)
         self.stiff, self.damp = robot.springs(shake_hz, damping)
@@ -29,24 +31,32 @@ class Arm:
         rows, every = np.arange(len(self.plan)), round(0.010 / dt)
         some = np.array([robot.dynamics(q)[1] for q in self.plan[::every]])
         self.hold = np.array([np.interp(rows, rows[::every], h) for h in some.T]).T
-        self.body.set_dofs_position(self.plan[0])
+        self.body.set_dofs_position(self.plan[0], self.dofs)
         self.over = False
 
     def step(self, k):
         """Send the joint torques for time step k, and note if any joint went over its torque or speed limit."""
-        q, speed = self.body.get_dofs_position().cpu().numpy(), self.body.get_dofs_velocity().cpu().numpy()
-        torque = self.hold[k] + self.stiff * (self.plan[k] - q) + self.damp * (self.speed[k] - speed)
-        self.over |= ((np.abs(torque) > robot.TORQUE_LIMIT) | (np.abs(speed) > robot.SPEED_LIMIT)).any(-1)
-        self.torque = np.clip(torque, -robot.TORQUE_LIMIT, robot.TORQUE_LIMIT)
-        self.body.control_dofs_force(self.torque)
+        q, speed = self.angles(), self.body.get_dofs_velocity(self.dofs).cpu().numpy()
+        self.torque = self.hold[k] + self.stiff * (self.plan[k] - q) + self.damp * (self.speed[k] - speed)
+        self.going = speed
+        self.over |= ((np.abs(self.torque) > robot.TORQUE_LIMIT) | (np.abs(speed) > robot.SPEED_LIMIT)).any(-1)
+        self.body.control_dofs_force(np.clip(self.torque, -robot.TORQUE_LIMIT, robot.TORQUE_LIMIT), self.dofs)
+
+    def worst(self):
+        """The joint furthest over its limit right now, and by how much. Only for a single arm."""
+        share = np.abs([self.torque / robot.TORQUE_LIMIT, self.going / robot.SPEED_LIMIT])
+        kind, joint = np.unravel_index(share.argmax(), share.shape)
+        value, limit = ((self.torque, robot.TORQUE_LIMIT), (np.degrees(self.going), np.degrees(robot.SPEED_LIMIT)))[kind]
+        return dict(joint=int(joint) + 1, what=("torque", "speed")[kind], unit=("N m", "degrees/s")[kind],
+                    value=float(value[joint]), limit=float(limit[joint]))
 
     def angles(self):
-        return self.body.get_dofs_position().cpu().numpy()
+        return self.body.get_dofs_position(self.dofs).cpu().numpy()
 
 
-def fork_pose(q):
+def fork_pose(q, base=robot.BASE):
     """Where the fork really is, for one or many sets of joint angles."""
-    return arm.links(q, robot.BASE)[-1] @ robot.FORK
+    return arm.links(q, base)[-1] @ robot.FORK
 
 
 def where(body):

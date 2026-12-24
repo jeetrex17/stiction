@@ -1,6 +1,7 @@
 """Do any drawn parts cut into each other when everything moves as planned?
 Run:  Blender -b --factory-startup -P cell/clearance.py            the simple transfer, a pose every 10 mm
       Blender -b --factory-startup -P cell/clearance.py -- job     the full job, a pose every 15 mm of fork, 3 degrees of table or 5 of lid
+      Blender -b --factory-startup -P cell/clearance.py -- trip    the drive from the rack, until the fork reaches the first box
 It finds crossing surfaces, not a part fully inside another. Parts that never move are not checked against each other."""
 import itertools
 import os
@@ -17,8 +18,10 @@ import looks
 from scene import Cell, shift
 from motion import Transfer          # parts.py has put the main folder on the path
 from job import Job, SHELF, TARGETS
+from trip import Trip
 
-JOB = "job" in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else False
+MODE = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "transfer"
+JOB, TRIP = MODE != "transfer", MODE == "trip"
 LINKS = ["arm_" + n for n in arm.MESHES]
 CASSETTES = [f"cassette_{n}" for n in range(4)] if JOB else ["cassette"]
 QUARTER = np.pi / 2
@@ -27,7 +30,8 @@ LIFT = 0.0005                        # see RESTS
 # Exemptions: everything that touches on purpose.
 # 1. Never checked: neighbouring arm links, bolted joints, and robot parts that sit on each other
 TOUCH = [*zip(LINKS, LINKS[1:]), ("arm_wrist3", "mount"), ("mount", "fork"),
-         ("housing", "turntable"), ("turntable", "pedestal"), ("pedestal", "opener"),
+         ("housing", "turntable"), ("turntable", "pedestal"), ("pedestal", "opener"), ("base", "housing"), ("pedestal", "arm_base"),
+         ("base", "room"),              # the wheels on the floor
          *[("turntable", f"lotbox_base_{k}") for k in range(4)],
          *[(f"lotbox_base_{k}", f"lotbox_lid_{k}") for k in range(4)]]
 # 2. A cassette resting on its support. Checked with the cassette raised by LIFT, so only the flat contact is forgiven.
@@ -44,7 +48,7 @@ def opener_holds(angle):
 
 
 def transfer_poses():
-    """(time, fork xyz, table angle, lid angle in degrees, pose of each cassette)"""
+    """(time, fork xyz, table angle, lid angle in degrees, pose of each cassette, robot's x, y and turn)"""
     move = Transfer("trapezoid", .5, .8)
     held = move.window("lift")[0], move.window("lower")[1]
     last = None
@@ -54,16 +58,18 @@ def transfer_poses():
             continue
         last = np.array([y, z])
         cassette = shift(0, y, max(z, 0)) if held[0] <= t <= held[1] else shift(0, 0 if t < held[0] else .5, 0)
-        yield t, (0, y, z), 0, 0, [cassette]
+        yield t, (0, y, z), 0, 0, [cassette], looks.PARKED
 
 
 def job_poses():
-    job = Job(1.5)
-    times = np.r_[np.arange(0, job.t, .002), job.t]
+    trip = Trip()
+    job, end = (trip.job, trip.job.lifts[0]) if TRIP else (Job(1.5), None)
+    times = np.r_[np.arange(0, end or job.t, .002), end or job.t]
+    bases = trip.drive.base(times) if TRIP else np.tile(looks.PARKED, (len(times), 1))
     forks, angles, lids = job.fork(times), job.table(times), L.LID_OPEN * job.open(times)
     # A cassette rides with the fork from the moment the fork reaches its bars until it stands again
     carried = []
-    for start, end in job.carries:
+    for start, end in job.carries * (not TRIP):
         lift = times[(times < start) & (forks[:, 2] < SHELF)][-1]
         down = times[(times > end) & (forks[:, 2] <= 0)][0]
         carried.append((lift, down))
@@ -79,12 +85,13 @@ def job_poses():
 
     last = None
     for i, t in enumerate(times):
-        fork, angle, lid = forks[i], angles[i], lids[i]
+        fork, angle, lid, base = forks[i], angles[i], lids[i], bases[i]
         if (last is not None and i < len(times) - 1 and np.linalg.norm(fork - last[0]) < .012
-                and abs(angle - last[1]) < np.radians(2.5) and abs(lid - last[2]) < 4.5):
+                and abs(angle - last[1]) < np.radians(2.5) and abs(lid - last[2]) < 4.5
+                and np.linalg.norm(base[:2] - last[3][:2]) < .03 and abs(base[2] - last[3][2]) < np.radians(2.5)):
             continue
-        last = fork, angle, lid
-        yield t, fork, angle, lid, [cassette(n, t, fork, angle) for n in range(4)]
+        last = fork, angle, lid, base
+        yield t, fork, angle, lid, [cassette(n, t, fork, angle) for n in range(4)], base
 
 
 c = Cell()
@@ -104,11 +111,13 @@ def tree(name, up=0):
 
 
 moving = LINKS[1:] + ["fork", "mount"] + CASSETTES
+if TRIP:
+    moving += ["arm_base", "base", "housing", "pedestal"]
 if JOB:
     moving += ["turntable", "opener"] + [f"lotbox_{p}_{k}" for p in ("base", "lid") for k in range(4)]
 pairs = [(a, b) for a, b in itertools.combinations(c.o, 2) if frozenset((a, b)) not in TOUCH and (a in moving or b in moving)]
-trees, raised, poses, overlap, hits, count = {}, {}, {}, {}, {}, 0
-for t, fork, angle, lid, cassettes in (job_poses() if JOB else transfer_poses()):
+trees, raised, poses, overlap, hits, home, count = {}, {}, {}, {}, {}, {}, 0
+for t, fork, angle, lid, cassettes, base in (job_poses() if JOB else transfer_poses()):
     count += 1
     x, y, z = fork
     assert c.fork(y, z, x) < 1e-6, f"arm cannot reach {np.round(fork, 3)} at {t:.2f} s"
@@ -119,6 +128,13 @@ for t, fork, angle, lid, cassettes in (job_poses() if JOB else transfer_poses())
             name = name.removeprefix("look_")
             if name in moving:
                 c.o[name].matrix_world = Matrix(T.tolist())
+    if TRIP:                                             # everything so far was placed for the parked robot: move it along
+        drive = Matrix((looks.robot_pose(base) @ np.linalg.inv(looks.robot_pose())).tolist())
+        for name in [n for n in moving if n in c.o]:
+            if name not in ("arm_base", "base", "housing", "pedestal"):
+                c.o[name].matrix_world = drive @ c.o[name].matrix_world
+            else:
+                c.o[name].matrix_world = drive @ home.setdefault(name, c.o[name].matrix_world.copy())
     moved = set()
     for name, o in c.o.items():
         now = np.array(o.matrix_world)

@@ -4,12 +4,15 @@
 !.gitignore
 !/README.md
 !/INSTALL.md
+!/DETAILS.md
 !/LICENSE
 !/pixi.toml
 !/pixi.lock
 !/*.py
 !/results/*.json
 !/docs/*.png
+!/docs/*.jpg
+!/docs/*.gif
 !/docs/*.mp4
 !/cell/*.py
 !/cell/meshes/*.glb

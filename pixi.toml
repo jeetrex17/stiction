@@ -1,0 +1,13 @@
+[workspace]
+name = "stiction"
+channels = ["conda-forge"]
+platforms = ["osx-arm64"]
+
+[dependencies]
+gz-sim = "10.*"
+gz-jetty = "*"
+numpy = "*"
+ffmpeg = "*"
+
+[activation.env]
+OGRE2_RESOURCE_PATH = "$CONDA_PREFIX/lib/OGRE-Next"

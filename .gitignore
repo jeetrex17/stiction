@@ -1,0 +1,21 @@
+# Ignore everything, then allow only the files that belong here
+*
+!*/
+!.gitignore
+!/README.md
+!/INSTALL.md
+!/LICENSE
+!/pixi.toml
+!/pixi.lock
+!/*.py
+!/results/*.json
+!/docs/*.png
+!/docs/*.mp4
+!/cell/*.py
+!/cell/meshes/*.glb
+!/cell/ur10e/README.md
+!/cell/ur10e/LICENSE
+!/cell/ur10e/*.yaml
+.venv/
+.pixi/
+runs/

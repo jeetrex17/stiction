@@ -209,7 +209,7 @@ def score(log, job):
     for n in range(4):
         c = log[:, 20 + 7 * n:27 + 7 * n]
         place, yaw, turn = in_box(log, n)
-        waiting = t < job.enters[n] if n < len(TARGETS) else t > 0
+        waiting = t < job.enters[n] if n < len(TARGETS) and stopped >= job.enters[n] else t > 0
         far = np.linalg.norm(place, axis=1)
         i = np.flatnonzero(waiting)[-1]                  # the last moment before the fork reaches for it
         boxes.append(dict(zip(("x_mm", "y_mm", "z_mm"), place[i]), turn_deg=yaw[i],

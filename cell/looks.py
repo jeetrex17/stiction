@@ -87,8 +87,11 @@ VIEWS = {   # camera position, look at, lens (mm, for a 36 mm wide picture), hid
     "aisle": ((2.20, 1.75, 1.45), (.72, -1.10, .02), 22, (), False),
     "dock": ((2.10, -2.45, 1.35), (.36, .20, .12), 25, (), False),
     "tool": ((-1.62, -1.92, 1.05), (.30, .18, .20), 26, ("process_tool",), False),
+    "carry": ((-1.05, -1.05, .80), (.17, .10, .20), 48, ("process_tool",), False),
     "landing": ((-.95, -.55, .62), (.02, .38, .12), 38, ("process_tool",), False),
     "pickup": ((-.50, -.72, .72), (.36, .00, .19), 40, ("process_tool",), False),
+    "lid": ((-.42, -.62, 1.00), (.40, .06, .34), 40, ("process_tool",), False),
+    "under": ((-.35, -.62, .46), (.40, -.02, .22), 48, ("process_tool",), False),
     "boxes": ((-1.05, -.95, 1.95), (-.02, -.04, 1.03), 45, ("lotbox_lid", "opener", "process_tool"), True),
 }
 

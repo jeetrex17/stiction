@@ -1,7 +1,7 @@
 """One shot of a recorded trip, drawn by the simulator that made the recording. Nothing is simulated again.
   python view_trip.py runs/trip_X.npy OUT.mp4 VIEW START END SPEED                      a Genesis recording
   pixi run python view_trip.py runs/trip_X_gazebo.npy OUT.mp4 VIEW START END SPEED      a Gazebo recording
-Views are listed in cell/looks.py. films.py puts both side by side."""
+Views are listed in cell/looks.py. both.py --quick puts both side by side."""
 import os
 import subprocess
 import sys
@@ -112,6 +112,6 @@ if __name__ == "__main__":
     for picture in (by_gazebo if "_gazebo" in file else by_genesis)(rows, view):
         video.stdin.write(picture.tobytes())
     video.stdin.close()
-    video.wait()
+    failed = video.wait()
     sys.stdout.flush()
-    os._exit(0)            # Gazebo's render thread does not always stop by itself on a Mac
+    os._exit(failed)            # Gazebo's render thread does not always stop by itself on a Mac

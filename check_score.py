@@ -25,10 +25,15 @@ def broken(rows, column, value):
 
 turned = perfect.copy()
 turned[end:, 6], turned[end:, 9] = np.cos(np.pi / 4), np.sin(np.pi / 4)      # a quarter turn
+turning = perfect.copy()
+angle = np.radians(np.clip((t - t[-1] + .3) / .3, 0, 1) * 3.8 - 1.9)         # from -1.9 to +1.9 degrees while it should stand still
+turning[end:, 6], turning[end:, 9] = np.cos(angle[end:] / 2), np.sin(angle[end:] / 2)
 tests = [("nothing wrong", score(perfect, move, d.FRICTION), "placed"),
          ("lands 6 mm off", broken(slice(up[-1], None), 4, .006), "off target"),
          ("lands turned by 90 degrees", score(turned, move, d.FRICTION), "off target"),
          ("floats 20 mm above the fork for 0.1 s", broken(slice(carry, carry + 100), 5, .020), "came loose"),
+         ("is 200 mm beside the fork for 0.1 s", broken(slice(carry, carry + 100), 3, .200), "came loose"),
+         ("still turns slowly on the stand", score(turning, move, d.FRICTION), "not settled"),
          ("ends 1.9 mm above the stand", broken(slice(up[-1], None), 5, .0019), "not settled"),
          ("jumps 4 mm in the last 2 ms", broken(slice(last - 1, None), 4, .004), "not settled"),
          ("falls to the floor", broken(slice(up[-1], None), 5, d.FLOOR), "dropped"),

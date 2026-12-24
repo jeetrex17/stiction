@@ -1,7 +1,9 @@
 """Realistic pictures and video of a recorded trip or job, drawn by Blender. Nothing is simulated again.
   Blender -b --factory-startup -P cell/film.py -- runs/FILE.npy still NAME SECONDS VIEW
   Blender -b --factory-startup -P cell/film.py -- runs/FILE.npy frames FOLDER VIEW START END SPEED     one shot of a video, 24 pictures a second
-Views are listed in cell/looks.py. "tool" and "landing" look out from inside the tool, so the tool itself is hidden.
+Add WIDTH HEIGHT at the end for another size than 1280 by 720.
+Views are listed in cell/looks.py. "tool", "carry", "landing", "lid" and "under" look out from inside the tool,
+so the tool itself is hidden.
 "boxes" rides along with the robot and hides the lids, to show the cassettes inside."""
 import os
 import sys
@@ -18,7 +20,7 @@ QUICK = os.environ.get("QUICK")
 
 
 class Film:
-    def __init__(self, file, video):
+    def __init__(self, file, video, pixels=(1280, 720)):
         self.log = np.load(file)
         self.c = Cell()
         one = self.c.o.pop("cassette")
@@ -31,7 +33,7 @@ class Film:
                 ((-1.6, -1.6, 1.75), (0, 0, 0), (1.6, 1.0), 45, (1, .98, .95)), ((2.3, 1.2, 1.3), (.6, 0, 0), (1.0, 1.2), 22, (.85, .93, 1))):
             area(at, to, size, watts, colour)
         if video:
-            video_settings((1280, 720))
+            video_settings(pixels)
         else:
             dress()
             settings((960, 540) if QUICK else (1600, 900), 24 if QUICK else 128)
@@ -62,7 +64,7 @@ class Film:
 
 if __name__ == "__main__":
     file, what, *rest = sys.argv[sys.argv.index("--") + 1:]
-    film = Film(file, what == "frames")
+    film = Film(file, what == "frames", tuple(map(int, rest[5:7])) if what == "frames" and len(rest) > 5 else (1280, 720))
     if what == "still":
         for name, seconds, view in zip(rest[::3], rest[1::3], rest[2::3]):
             film.view(view)
@@ -72,8 +74,6 @@ if __name__ == "__main__":
         folder, view, start, end, speed = rest[0], rest[1], *map(float, rest[2:5])
         film.view(view)
         for i, t in enumerate(np.arange(start, end, speed / 24)):
-            path = os.path.abspath(f"{folder}/{i:05d}.png")
-            if not os.path.exists(path):
-                film.pose(t)
-                film.save(path)
+            film.pose(t)
+            film.save(os.path.abspath(f"{folder}/{i:05d}.png"))
     print("DONE", *rest[:2])

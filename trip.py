@@ -45,6 +45,8 @@ class Drive:
         if stop:                     # brake hard halfway, wait, then drive the rest
             self.brake = speed / stop
             done = 0.5 + speed * self.brake / 2 / length
+            if done >= 1:
+                raise ValueError(f"Braking at {stop:g} m/s^2 from {speed:g} m/s takes too long: the robot would pass the end of the aisle")
             self.rest = Profile("quintic", 1 - done, 1.875 * (1 - done) * length / speed)
             self.starts += [0.5 + self.up.time / 2, 0.5 + self.up.time / 2 + self.brake + 1.0]
             self.starts.append(self.starts[-1] + self.rest.time + 0.3)
@@ -224,6 +226,14 @@ def run(trip, mu=d.FRICTION, dt=0.0005, base_mass=HEAVY, gazebo=False, square=Fa
     return np.array(control.log), control.stop
 
 
+def file_name(accel=1.5, other=0.8, turn=3.0, stop=None, park=(0, 0, 0), speed=SPEED, mu=d.FRICTION, dt=0.0005, base=HEAVY,
+              gazebo=False, square=False):
+    """Where a trip is saved, without the ending. Every option has to show up in it, or one run could overwrite another."""
+    name = f"runs/trip_accel{accel:g}_turn{turn:g}_stop{stop or 0:g}_park{'_'.join(f'{v:g}' for v in park)}_mu{mu:g}_dt{dt:g}"
+    return (name + f"_other{other:g}" * (other != 0.8) + f"_base{base:g}" * (base != HEAVY) + f"_speed{speed:g}" * (speed != SPEED)
+            + "_gazebo" * gazebo + "_square" * square)
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--accel", type=float, default=1.5, help="peak acceleration while carrying, m/s^2")
@@ -238,14 +248,19 @@ if __name__ == "__main__":
     p.add_argument("--dt", type=float, default=0.0005)
     p.add_argument("--base", type=float, default=HEAVY, help="mass of the robot base, kg")
     a = p.parse_args()
+    if min(a.accel, a.other, a.turn, a.speed, a.base, a.dt) <= 0 or (a.stop or 0) < 0 or a.mu < 0:
+        p.error("accelerations, times, speeds, masses and friction cannot be negative, and only --stop and --mu can be 0")
+    if abs(round(0.002 / a.dt) * a.dt - 0.002) > 1e-9:
+        p.error("--dt must fit a whole number of times into 0.002 s, because the log keeps one row every 2 ms")
+    if a.square and not a.gazebo:
+        p.error("--square is an engine of Gazebo, so it needs --gazebo")
     clock, trip = time.time(), Trip(a.accel, a.other, a.turn, a.stop, a.park, a.speed)
     log, stop = run(trip, a.mu, a.dt, a.base, a.gazebo, a.square)
     result = score(log, trip.job)
     os.makedirs("runs", exist_ok=True)
-    name = f"runs/trip_accel{a.accel:g}_turn{a.turn:g}_stop{a.stop or 0:g}_park{'_'.join(f'{v:g}' for v in a.park)}_mu{a.mu:g}_dt{a.dt:g}"
-    name += f"_base{a.base:g}" * (a.base != HEAVY) + f"_speed{a.speed:g}" * (a.speed != SPEED) + "_gazebo" * a.gazebo + "_square" * a.square
+    name = file_name(**vars(a))
     np.save(name + ".npy", log)
-    json.dump(dict(seconds=trip.t, stop=stop, **result), open(name + ".json", "w"), indent=1, default=float)
+    json.dump(dict(options=vars(a), seconds=trip.t, stop=stop, **result), open(name + ".json", "w"), indent=1, default=float)
     print(f"{name}: {result['outcome']}, {trip.t:.1f} s (took {time.time() - clock:.0f} s to simulate)")
     if stop:
         print("  the arm stopped at {seconds:.2f} s: joint {joint} {what} {value:.0f} {unit}, limit {limit:.0f}".format(**stop)

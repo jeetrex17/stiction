@@ -33,11 +33,11 @@ def predicted_slide(transfer, mu, dt=1e-4):
     return slide_for(transfer.carry.position(np.minimum(t, transfer.carry.time)), mu, dt)
 
 
-def on_fork(cassette, fork, F):
-    """How far the bars are from their place on the rails, in mm, along the fork's own x, y and z.
-    Follows the middle of the bars' undersides. On a perfect carry it stays above the fork's reference point."""
-    rail = np.array([0, 0, d.BAR_BOTTOM])
-    gap = cassette[:, :3] + rotation(cassette[:, 3:]) @ rail - fork - F @ rail
+def on_fork(cassette, fork, F, point=(0, 0, d.BAR_BOTTOM)):
+    """How far a point of the cassette is from its place on the fork, in mm, along the fork's own x, y and z.
+    Normally the middle of the bars' undersides. On a perfect carry it stays above the fork's reference point."""
+    point = np.array(point)
+    gap = cassette[:, :3] + rotation(cassette[:, 3:]) @ point - fork - F @ point
     return (gap[:, None] @ F)[:, 0] * 1000
 
 
@@ -46,8 +46,11 @@ def ride(t, cassette, fork, F, shelf=0.0):
     cassette: position and quaternion. fork, F: the fork's position and rotation."""
     rel = on_fork(cassette, fork, F)
 
-    # The ride starts when the cassette is off the shelf and its bars lie on the rails. Being knocked upward is no ride.
-    on_rails = (np.abs(rel) < [d.GAP * 1000 + 1, d.BAR[1] / 2 * 1000, 1]).all(axis=1)
+    # Do the bars lie on the rails? Both ends of each bar must be over its rail and less than 1 mm above it.
+    # The ride starts when they do and the cassette is off the shelf. Being knocked upward is no ride.
+    x, y = (d.BODY[0] + d.BAR[0]) / 2, d.BAR[1] / 2
+    ends = np.abs([on_fork(cassette, fork, F, (side, end, d.BAR_BOTTOM)) for side in (-x, x) for end in (-y, y)])
+    on_rails = (ends < [d.GAP * 1000 + 1, y * 1000, 1]).all(axis=(0, 2))
     up = np.flatnonzero((cassette[:, 2] > shelf + 2e-4) & on_rails)
     if not len(up):
         return None
@@ -57,7 +60,7 @@ def ride(t, cassette, fork, F, shelf=0.0):
     heel = (d.HEEL_FRONT + d.BODY[1] / 2) * 1000
     return dict(on=on, slide_mm=np.linalg.norm(rel[:, :2] - rel[0, :2], axis=1).max(),
                 furthest_back_mm=rel[:, 1].min(), furthest_forward_mm=rel[:, 1].max(),
-                largest_gap_mm=np.abs(rel[:, 2]).max(),
+                largest_gap_mm=np.abs(rel[:, 2]).max(), stayed_on=bool(on_rails[on].all()),
                 hit_back=bool(rel[:, 1].min() < heel + 0.1), hit_side=bool(np.abs(rel[:, 0]).max() > d.GAP * 1000 - 0.1))
 
 
@@ -66,15 +69,15 @@ def landing(t, cassette, y):
     last = cassette[t > t[-1] - 0.3]
     R = rotation(last[:, 3:])
     tilt = np.degrees(np.arccos(np.clip(R[:, 2, 2], -1, 1))).max()
-    turn = np.degrees(np.abs(np.arctan2(R[:, 1, 0], R[:, 0, 0]))).max()
+    turn = np.degrees(np.arctan2(R[:, 1, 0], R[:, 0, 0]))
     miss = np.linalg.norm(last[:, :2] - [0, y], axis=1).max()
     if last[-1, 2] < -0.002:
         outcome = "dropped"
-    elif np.abs(last[:, 2]).max() > 5e-4 or tilt > 0.5 or np.ptp(last[:, :3], axis=0).max() > 1e-4:
+    elif np.abs(last[:, 2]).max() > 5e-4 or tilt > 0.5 or np.ptp(last[:, :3], axis=0).max() > 1e-4 or np.ptp(turn) > 0.1:
         outcome = "not settled"
     else:
-        outcome = "placed" if miss < d.PLACE_TOLERANCE and turn < d.TURN_TOLERANCE else "off target"
-    return dict(outcome=outcome, place_error_mm=miss * 1000, final_turn_deg=turn)
+        outcome = "placed" if miss < d.PLACE_TOLERANCE and np.abs(turn).max() < d.TURN_TOLERANCE else "off target"
+    return dict(outcome=outcome, place_error_mm=miss * 1000, final_turn_deg=np.abs(turn).max())
 
 
 def judge(ridden, landed, over=False):
@@ -83,7 +86,7 @@ def judge(ridden, landed, over=False):
         return "over limits"                             # the arm needed more torque or speed than it has
     if ridden is None:
         return "never lifted"
-    if landed["outcome"] == "placed" and ridden["largest_gap_mm"] > 1:
+    if landed["outcome"] == "placed" and not ridden["stayed_on"]:
         return "came loose"
     return landed["outcome"]
 

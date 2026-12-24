@@ -4,7 +4,9 @@ How fast can a robot carry a wafer cassette when nothing clamps it?
 
 ![A robot arm carrying a wafer cassette on a two-rail fork](docs/cell.png)
 
-A fork with two rails lifts a cassette by its side bars and moves it 0.5 m. Friction is all that keeps it in place. Move too fast and it slides. This project predicts when that happens, then tests the prediction in two physics simulators, Gazebo and Genesis. It then puts a robot arm under the fork, one that has weight and shakes, and repeats the move hundreds of times with random friction, weight and starting position. Finally it runs a whole trip, again in both simulators: a mobile robot drives from a storage rack to a tool and unloads its cassettes.
+A fork with two rails lifts a cassette by its side bars and moves it 0.5 m. Nothing clamps it: friction keeps it still. Move too fast and it slides, until the sides or the back of the fork stop it, or it falls off. This project predicts when that happens, then tests the prediction in two physics simulators, Gazebo and Genesis. It then puts a robot arm under the fork, one that has weight and shakes, and repeats the move hundreds of times with random friction, weight and starting position. Finally it runs a whole trip, again in both simulators: a mobile robot drives from a storage rack to a tool and unloads its cassettes.
+
+**[Watch the demo](docs/demo.mp4)**, the whole story in about two minutes.
 
 ## Results with a perfect path
 
@@ -85,7 +87,12 @@ It still depends on friction. At 0.2 instead of 0.3, the last row misses its tar
 
 Now the robot also drives. It starts at the storage rack with four closed boxes on board, drives to the tool at up to 0.8 m/s, parks, and does the same job as above. Base, table and arm are one moving machine in the simulator, so braking and turning push on the cassettes too. The good trip takes 52 s.
 
-Then I broke it, one mistake at a time, in both simulators. The videos show Gazebo on the left and Genesis on the right, with the millimetres written underneath.
+Then I broke it, one mistake at a time, in both simulators. The videos show Gazebo on the left and Genesis on the right, with the millimetres underneath. The motion comes from the two simulators. Blender only draws the pictures.
+
+Two different limits happen to be 5 mm, and both are drawn in red:
+
+- **In the box, sideways.** The fork has 5 mm of room on each side of the cassette. The videos show only the sideways part of a slide, because that decides whether the fork still fits. The table below gives the whole slide. "Friction holds" means that no cassette moved more than 1 mm.
+- **On the stand.** A cassette counts as placed when it settles less than 5 mm from its target. I chose that number.
 
 | What goes wrong | How hard | Gazebo | Genesis | Video |
 |---|---|---|---|---|
@@ -97,23 +104,23 @@ Then I broke it, one mistake at a time, in both simulators. The videos show Gaze
 | | 4 m/s² | All four slide, up to 13 mm. The fork hits the first one and **the arm stops** | The same | [Watch](docs/both_stop.mp4) |
 | Table turns too fast (normally 3 s) | 1.0 s | Friction holds | The same | |
 | | 0.9 s and 0.8 s | Cassettes slide 12 to 13 mm. **The arm stops** at the second one | The same, 12 mm | [Watch](docs/both_fast_turn.mp4) |
-| Robot parks in the wrong place | 5 mm | Lands 4.8 mm off, just inside the 5 mm limit | Lands 4.9 mm off | |
-| | 5 mm and 1 degree | **Lands 9.6 mm off** | **Lands 9.5 mm off** | [Watch](docs/both_bad_parking.mp4) |
+| Robot parks in the wrong place | 5 mm too far from the tool | Lands 4.8 mm off, just inside the 5 mm limit | Lands 4.9 mm off | |
+| | 5 mm along the tool, and turned 1 degree | **Lands 9.6 mm off** | **Lands 9.5 mm off** | [Watch](docs/both_bad_parking.mp4) |
 | Arm carries too hard (normally 1.5 m/s²) | 4.5 m/s² | **Slides and lands 29 mm off** | **Slides and lands 29 mm off** | [Watch](docs/both_rough_arm.mp4) |
 
 There are also two realistic films, drawn by Blender from the Genesis recordings: [the good trip](docs/trip.mp4) and [four mistakes](docs/mistakes.mp4).
 
-- **The same limit decides driving, turning and carrying.** Friction of 0.3 can hold 2.9 m/s². By hand calculation, a table turn in 1.0 s pushes the cassettes with 2.8 m/s², and in 0.9 s with 3.5 m/s².
+- **The same limit decides driving, turning and carrying.** On a level surface, friction of 0.3 can hold 2.9 m/s². By hand calculation, a table turn in 1.0 s pushes the cassettes with 2.8 m/s², and in 0.9 s with 3.5 m/s².
 - **Where a box stands matters.** The robot is still turning when it brakes, so each box feels a different push. In the 3 m/s² stop, a hand calculation gives 3.3, 3.6, 2.8 and 2.5 m/s². Only the two above 2.9 slide.
 - **Normal driving is far from the limit. A sudden stop is not.** At 0.8 m/s a hand calculation gives at most 0.6 m/s². Doubling the speed gives four times the push.
-- **A slide on the way shows up later.** Nothing looks wrong when the robot brakes. The trouble comes when the fork reaches for a cassette that is no longer where it should be. The fork has only 5 mm of room on each side.
-- **Careful motion cannot fix bad parking.** The arm goes exactly where the plan says. It would need to measure where the tool is.
+- **A slide on the way shows up later.** Nothing looks wrong when the robot brakes. The trouble comes when the fork reaches for a cassette that is no longer where it should be. I recorded 46 trips: the 12 in this table in each of three physics engines, nine of them again with half the time step, and one more. In their 83 pickups, the fork lifted every cassette that stood up to 4.97 mm sideways, and ran into every one that stood 5.61 mm or more. That fits its 5 mm of room. It is not a failure rate. A successful pickup can still land off target, because the cassette stays shifted on the fork.
+- **Careful motion cannot fix bad parking.** The arm makes the planned moves, from the wrong place. It would need to measure where the tool is. The two rows differ in direction and in turn, so they do not show what the 1 degree does alone.
 
 ### Why the simulators disagreed at first
 
 In my first Gazebo runs, two close calls ended differently from Genesis: the 3 m/s² stop and the 0.9 s turn. The machine, plan and motors were the same, so the difference had to be in the physics.
 
-A simple test found it. `check_friction.py` pushes a cassette on a flat floor, equally hard in four directions. By hand calculation it should slide 9.1 mm every time.
+A simple test found it. `check_friction.py` pushes a cassette on a flat floor, equally hard in four directions. By hand calculation it should slide 9.14 mm during the push, whichever way it goes. The table shows that part. [Watch it](docs/friction.mp4): there you also see it coast another 1.42 mm, so it stops at 10.56 mm.
 
 | Pushed at | 0° | 22.5° | 45° | 90° |
 |---|---|---|---|---|
@@ -121,7 +128,7 @@ A simple test found it. `check_friction.py` pushes a cassette on a flat floor, e
 | Gazebo, standard engine (DART) | 9.2 mm | 4.0 mm | **0.0 mm** | 9.2 mm |
 | Gazebo, Bullet engine | 9.2 mm | 9.2 mm | 9.2 mm | 9.2 mm |
 
-Real friction is about equally strong in every direction, like a circle. DART limits two directions separately, like a square, so along the diagonal it holds up to 41% more. Gazebo can also run on another engine, Bullet, whose friction is round. With it, both close calls match Genesis:
+Real friction is about equally strong in every direction, like a circle. DART limits two directions separately, like a square, so along the diagonal it holds up to 41% more. Turning those two directions by 45° only moves the error: then the diagonal push slides 10.6 mm and the straight one sticks. Gazebo can also run on another engine, Bullet, whose friction is round. With it, both close calls match Genesis:
 
 | | Gazebo with DART (`--square`) | Gazebo with Bullet | Genesis |
 |---|---|---|---|
@@ -132,9 +139,11 @@ So the whole trip uses Bullet. Changing the engine changes more than friction, s
 
 ### When the arm stops
 
-The arm stops when the fork pushes against a shifted cassette until a joint reaches its torque limit. In Genesis it pushes with about 400 N by then, while the cassette weighs only 22 N. The arm in this model feels and sees nothing before that, so a force sensor or a camera would be the first thing to add.
+The arm stops when the fork pushes against a shifted cassette until a joint reaches its torque limit. From then on the arm holds its position. That is a rule in my model, not a real safety controller. In Genesis the fork pushes with about 400 N by then, while the cassette weighs only 22 N. The arm in this model feels and sees nothing before that, so a force sensor or a camera would be the first thing to add.
 
-The crash itself looks different in the two simulators. In Genesis the fork pushes the cassette about 30 mm and tips it by about 15° before the arm stops. In Gazebo the cassette jams after 1 to 14 mm and hardly tips. A likely reason: in Bullet, friction against upright walls comes out as 0.55 and not 0.3, because of how Gazebo passes the value on. So I trust both on *whether* the arm stops, but Genesis more on what the crash looks like.
+The crash itself looks different in the two simulators. When the arm stops, the cassette in Genesis has been lifted by 26 to 29 mm and tipped by about 15°. In Gazebo it has risen less than 2 mm and tipped about 1°. One possible reason: in Bullet, friction for sliding up or down an upright wall comes out as 0.55 and not 0.3, because of how Gazebo passes the value on.
+
+**So both agree that the pickup fails, but do not read the crash as a prediction** of how far a cassette tips or how hard it is hit. The boxes in the physics have low, straight walls, 52 mm above the cassette's underside. The drawn ones are taller, so a tipping cassette can even pass through the drawn wall.
 
 Two checks on this. The good trip, the 4 m/s² stop and the 0.8 s turn end the same way in Genesis with half the time step, and so do the two close calls in Gazebo. And the base weighs 5,000 kg in the model, so that it follows its path. With 2,000 or 20,000 kg in Genesis, the 3 m/s² stop and the 0.9 and 1.0 s turns end the same way.
 
@@ -160,7 +169,9 @@ The 0.7 s move is worse. The cassette slides back 18 mm, hits the back of the fo
 | `robot.py`, `run_arm.py` | The arm's masses, gravity and springy joints, and the transfer it carries out |
 | `job.py`, `view_job.py` | The whole job with table and boxes, and its video |
 | `trip.py` | The whole trip with driving and mistakes, in either simulator |
-| `both.py`, `view_trip.py` | The side-by-side videos, and one shot drawn by the simulator that recorded it |
+| `both.py` | The side-by-side videos, drawn by Blender |
+| `view_trip.py` | One shot drawn by the simulator that recorded it, for a quick look |
+| `push_film.py`, `demo.py` | The friction test as a video, and one video that tells the whole story |
 | `films.py` | The realistic films, drawn by Blender |
 | `trials.py`, `plot_trials.py` | The random trials and their picture |
 | `check_friction.py` | Tests whether friction holds equally well in every direction |
@@ -171,37 +182,44 @@ The cassette is a free body. It is never attached to the fork. The physics uses 
 
 ## Run it
 
-Set up one simulator with [INSTALL.md](INSTALL.md), then:
+Set up one simulator, or both, with [INSTALL.md](INSTALL.md). They live in separate environments.
 
-    python transfer.py gazebo trapezoid 0.8            # one transfer
-    python transfer.py gazebo trapezoid 0.8 --mu 0.2   # with less friction
-    python check.py gazebo                             # rerun the table above
-    python view_gazebo.py trapezoid 0.8                # video of the full cell
-    python transfer.py arm trapezoid 0.8               # with the real arm (Genesis)
+In Gazebo, every command starts with `pixi run`:
+
+    pixi run python transfer.py gazebo trapezoid 0.8            # one transfer
+    pixi run python transfer.py gazebo trapezoid 0.8 --mu 0.2   # with less friction
+    pixi run python check.py gazebo                             # rerun the first table
+    pixi run python view_gazebo.py trapezoid 0.8                # video of the full cell
+    pixi run python check_friction.py gazebo                    # push a cassette in four directions (or square, the standard engine)
+    pixi run python trip.py --gazebo --stop 4                   # the whole trip with an emergency stop (about 2 minutes)
+
+In Genesis, with its environment active:
+
+    python transfer.py genesis trapezoid 0.8           # one transfer
+    python transfer.py arm trapezoid 0.8               # with the simulated arm
+    python check.py genesis                            # rerun the first table (or arm, for the second one)
     python check_arm.py                                # test the arm model itself
     python check_score.py                              # test the scoring, no simulator needed
-    python check_friction.py gazebo                    # push a cassette in four directions (or square, the standard engine)
+    python check_friction.py genesis                   # push a cassette in four directions
     python trials.py trapezoid 1.2                     # 300 random transfers (a few minutes)
     python job.py --accel 2.5 --other 2                # the whole job (about 2 minutes)
     python trip.py                                     # the whole trip (about 3 minutes)
     python trip.py --stop 4                            # the same with an emergency stop
-    pixi run python trip.py --gazebo --stop 4          # and in Gazebo (about 2 minutes)
-    python both.py stop                                # both side by side, once both are recorded
 
-`transfer.py` and `check.py` also take `genesis` and `arm`. To see a saved Genesis run, use `python view_genesis.py runs/NAME.csv`.
+Once a trip is recorded in both, `python both.py stop` puts them side by side. That needs Blender, or `--quick`. To see a saved Genesis run, use `python view_genesis.py runs/NAME.csv`.
 
 ## Limits
 
 - The cassette's outside size and empty weight come from a published 200 mm cassette. Friction and all other values are my assumptions.
-- Arm masses, torque limits and speed limits come from Universal Robots. How much it shakes is my assumption: 15 Hz when empty in one reference pose, 13 to 14 Hz along the carry, dying out slowly (damping 0.05). I also tried 8 Hz, 30 Hz and four times the damping on the 0.8 s move. The cassette missed the target every time, by 7 to 26 mm.
+- Arm masses, torque limits and speed limits come from Universal Robots. How much it shakes is my assumption: 15 Hz when empty in one reference pose, 13.4 to 14.5 Hz along the carry, dying out slowly (damping 0.05). I also tried 8 Hz, 30 Hz and four times the damping on the 0.8 s move. The cassette missed the target every time, by 7 to 26 mm.
 - The motors follow the plan perfectly, and only the gearboxes flex. Motor control errors and joint friction are not simulated. A run fails if any joint needs more torque or speed than it has. In the tables, that happened only in the trips where the arm stopped.
 - The arm, lids and robot body cannot collide in the physics. A separate check of the planned path, about every 12 mm (30 mm while driving), found no drawn parts cutting into each other. It does not include sliding or shaking, and it could miss a brief touch between two checked positions.
-- The robot drives on a flat floor and follows its path exactly. Wheels, suspension and floor joints are not simulated, so this says nothing about wheel grip or how hard the robot can really brake. The top speed matches [a real robot for 200 mm fabs](https://web.archive.org/web/2024/https://www.fabmatics.com/files/2023/04/mobile-robot-hero-fab-200-en-web.pdf). How hard it speeds up and brakes is my assumption.
+- The robot drives on a flat floor and stays close to its planned path: within 0.5 mm in the good trip, and 1.1 mm in the fastest one. Wheels, suspension and floor joints are not simulated, so this says nothing about wheel grip or how hard the robot can really brake. The top speed matches [a real robot for 200 mm fabs](https://web.archive.org/web/2024/https://www.fabmatics.com/files/2023/04/mobile-robot-hero-fab-200-en-web.pdf). How hard it speeds up and brakes is my assumption.
 - The trip starts with the boxes already on board. Taking a box off the rack and opening its latches are not simulated, and the lids move only in the pictures. So a lid cannot stop a cassette that tips.
 - The shelf heights and the 900 mm loading height follow common 200 mm fab practice. The rack, the tool and the room are my own simple designs.
 - The random trials and the job without driving run in Genesis only. Both simulators get the same machine, plan and motor model from me, so they check each other's physics, not my assumptions.
 - The single transfers run on Gazebo's standard engine, whose friction is too strong along a diagonal. They move straight along one axis, where it is right.
-- "Placed" means standing still and flat on the stand, within 5 mm of the target and turned by less than 2 degrees. Those limits are mine.
+- "Placed" means standing still and flat on the stand, less than 5 mm from the target and turned by less than 2 degrees. Those limits are mine.
 - One friction value covers every contact in a run. Real rails, boxes and stands would each have their own.
 - Nothing has been tested on real hardware.
 

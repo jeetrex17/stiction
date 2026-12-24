@@ -19,7 +19,7 @@ ur = scene.add_entity(gs.morphs.URDF(file=file, pos=robot.BASE[:3, 3], fixed=Tru
 scene.build()
 ur.set_dofs_armature(np.zeros(6))
 K, C = robot.springs()
-path = robot.joint_plan([(0, y, Transfer.CLEAR) for y in np.linspace(0, d.STROKE, 20)])
+path = robot.joint_plan([(0, y, Transfer.HIGH) for y in np.linspace(0, d.STROKE, 20)])
 
 for name, q0 in (("reference pose", np.array(L.START)), ("start of the carry", path[0]), ("end of the carry", path[-1])):
     M, hold = robot.dynamics(q0)

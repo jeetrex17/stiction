@@ -31,10 +31,16 @@ scene.build()
 
 
 def draw(row):
-    for e, (_, _, T) in zip(joints, robot.poses(row[1], row[2])):
+    held = np.eye(4)
+    held[:3, 3] = 0, row[1], row[2]
+    poses = robot.poses(row[1], row[2])
+    if len(row) > 10:                    # recorded with the real arm: show its true, shaking pose
+        held[0, 3], held[:3, :3] = row[10], row[11:20].reshape(3, 3)
+        poses = robot.at(row[20:26])
+    for e, (_, _, T) in zip(joints, poses):
         e.set_pos(T[:3, 3]), e.set_quat(looks.quat(T))
     for e in (fork, mount):
-        e.set_pos((0, row[1], row[2]))
+        e.set_pos(held[:3, 3]), e.set_quat(looks.quat(held))
     cassette.set_pos(row[3:6]), cassette.set_quat(row[6:10])
     scene.visualizer.update_visual_states()
     return np.asarray(camera.render(force_render=True)[0], dtype=np.uint8)[..., :3]

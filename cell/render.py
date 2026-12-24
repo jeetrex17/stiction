@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scene import Cell, area, camera, dress, settings, shift
 
 VIEWS = {   # fork position (y, z), camera position, look at, lens
-    "cell": ((.02, .03), (-1.95, -1.95, .95), (.26, .16, -.02), 38),
+    "cell": ((.02, .03), (-1.95, -2.05, 1.15), (.34, .16, .14), 34),
     "fork": ((.20, .03), (-.60, -.40, .44), (.02, .16, .12), 44),
 }
 for name in sys.argv[sys.argv.index("--") + 1:]:

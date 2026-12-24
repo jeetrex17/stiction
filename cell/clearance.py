@@ -1,47 +1,138 @@
-"""Do any drawn parts cut into each other during an ideal transfer?
-Run:  Blender -b --factory-startup -P clearance.py
-Checks a pose every 10 mm of fork travel. It finds crossing surfaces, not a part fully inside another."""
+"""Do any drawn parts cut into each other when everything moves as planned?
+Run:  Blender -b --factory-startup -P cell/clearance.py            the simple transfer, a pose every 10 mm
+      Blender -b --factory-startup -P cell/clearance.py -- job     the full job, a pose every 15 mm of fork, 3 degrees of table or 5 of lid
+It finds crossing surfaces, not a part fully inside another. Parts that never move are not checked against each other."""
 import itertools
 import os
 import sys
+import bpy
 import numpy as np
+from mathutils import Matrix
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import arm
+import layout as L
+import looks
 from scene import Cell, shift
 from motion import Transfer          # parts.py has put the main folder on the path
+from job import Job, SHELF, TARGETS
 
+JOB = "job" in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else False
 LINKS = ["arm_" + n for n in arm.MESHES]
-# These touch on purpose: neighbouring arm links, the bolted joints, and the cassette on its supports
-TOUCH = {frozenset(p) for p in [*zip(LINKS, LINKS[1:]), ("arm_wrist3", "mount"), ("mount", "fork"), ("fork", "cassette"),
-                                ("cassette", "stands"), ("arm_base", "pedestal"), ("pedestal", "room"), ("stands", "room"),
-                                ("process_tool", "room")]}
+CASSETTES = [f"cassette_{n}" for n in range(4)] if JOB else ["cassette"]
+QUARTER = np.pi / 2
+LIFT = 0.0005                        # see RESTS
+
+# Exemptions: everything that touches on purpose.
+# 1. Never checked: neighbouring arm links, bolted joints, and robot parts that sit on each other
+TOUCH = [*zip(LINKS, LINKS[1:]), ("arm_wrist3", "mount"), ("mount", "fork"),
+         ("housing", "turntable"), ("turntable", "pedestal"), ("pedestal", "opener"),
+         *[("turntable", f"lotbox_base_{k}") for k in range(4)],
+         *[(f"lotbox_base_{k}", f"lotbox_lid_{k}") for k in range(4)]]
+# 2. A cassette resting on its support. Checked with the cassette raised by LIFT, so only the flat contact is forgiven.
+#    Cassette n starts in box -n: the table turns the other way round the boxes.
+RESTS = [(c, s) for c in CASSETTES for s in ("fork", "stands")]
+RESTS += [(c, f"lotbox_base_{-n % 4}") for n, c in enumerate(CASSETTES) if JOB]
+# 3. The opener holds the lid of the box facing the stands, while the table is square (see opener_holds)
+TOUCH, RESTS = {frozenset(p) for p in TOUCH}, {frozenset(p) for p in RESTS}
+
+
+def opener_holds(angle):
+    quarters = angle / QUARTER
+    return frozenset(("opener", f"lotbox_lid_{-round(quarters) % 4}")) if abs(quarters - round(quarters)) < .01 else None
+
+
+def transfer_poses():
+    """(time, fork xyz, table angle, lid angle in degrees, pose of each cassette)"""
+    move = Transfer("trapezoid", .5, .8)
+    held = move.window("lift")[0], move.window("lower")[1]
+    last = None
+    for t in np.arange(0, move.duration, .002):
+        y, z = move.fork(t)
+        if last is not None and np.linalg.norm(last - [y, z]) < .01:
+            continue
+        last = np.array([y, z])
+        cassette = shift(0, y, max(z, 0)) if held[0] <= t <= held[1] else shift(0, 0 if t < held[0] else .5, 0)
+        yield t, (0, y, z), 0, 0, [cassette]
+
+
+def job_poses():
+    job = Job(1.5)
+    times = np.r_[np.arange(0, job.t, .002), job.t]
+    forks, angles, lids = job.fork(times), job.table(times), L.LID_OPEN * job.open(times)
+    # A cassette rides with the fork from the moment the fork reaches its bars until it stands again
+    carried = []
+    for start, end in job.carries:
+        lift = times[(times < start) & (forks[:, 2] < SHELF)][-1]
+        down = times[(times > end) & (forks[:, 2] <= 0)][0]
+        carried.append((lift, down))
+    post = Matrix.Translation((*L.ROBOT[:2], L.FLOOR + L.TABLE_Z))
+
+    def cassette(n, t, fork, angle):
+        if n < len(carried) and t > carried[n][0]:
+            if t <= carried[n][1]:
+                return shift(fork[0], fork[1], max(fork[2], SHELF if t < job.carries[n][0] else 0))
+            return shift(0, TARGETS[n], 0)
+        box = Matrix.Translation((-L.BOX_OUT, -L.BOX_SIDE, SHELF - L.FLOOR - L.TABLE_Z))
+        return post @ Matrix.Rotation(angle - n * QUARTER, 4, "Z") @ box
+
+    last = None
+    for i, t in enumerate(times):
+        fork, angle, lid = forks[i], angles[i], lids[i]
+        if (last is not None and i < len(times) - 1 and np.linalg.norm(fork - last[0]) < .012
+                and abs(angle - last[1]) < np.radians(2.5) and abs(lid - last[2]) < 4.5):
+            continue
+        last = fork, angle, lid
+        yield t, fork, angle, lid, [cassette(n, t, fork, angle) for n in range(4)]
+
 
 c = Cell()
-move = Transfer("trapezoid", .5, .8)
-c.fork(*move.fork(0))
+if JOB:
+    one = c.o.pop("cassette")
+    for name in CASSETTES:
+        c.o[name] = one.copy()
+        bpy.context.scene.collection.objects.link(c.o[name])
+
+local = {n: (np.array([v.co for v in o.data.vertices]), [tuple(p.vertices) for p in o.data.polygons]) for n, o in c.o.items()}
 
 
-def tree(o):
-    return BVHTree.FromPolygons([o.matrix_world @ v.co for v in o.data.vertices], [p.vertices for p in o.data.polygons])
+def tree(name, up=0):
+    verts, faces = local[name]
+    M = np.array(c.o[name].matrix_world)
+    return BVHTree.FromPolygons((verts @ M[:3, :3].T + M[:3, 3] + [0, 0, up]).tolist(), faces)
 
 
-moving = LINKS[1:] + ["fork", "mount", "cassette"]
-trees = {n: tree(o) for n, o in c.o.items()}
+moving = LINKS[1:] + ["fork", "mount"] + CASSETTES
+if JOB:
+    moving += ["turntable", "opener"] + [f"lotbox_{p}_{k}" for p in ("base", "lid") for k in range(4)]
 pairs = [(a, b) for a, b in itertools.combinations(c.o, 2) if frozenset((a, b)) not in TOUCH and (a in moving or b in moving)]
-held = move.window("lift")[0], move.window("lower")[1]
-hits, count, last = {}, 0, np.array([9, 9])
-for t in np.arange(0, move.duration, .002):
-    y, z = move.fork(t)
-    if np.linalg.norm(last - [y, z]) < .01:
-        continue
-    last, count = np.array([y, z]), count + 1
-    assert c.fork(y, z) < 1e-6, "arm cannot reach"
-    c.o["cassette"].matrix_world = shift(0, y, max(z, 0)) if held[0] <= t <= held[1] else shift(0, 0 if t < held[0] else .5, 0)
-    for n in moving:
-        trees[n] = tree(c.o[n])
+trees, raised, poses, overlap, hits, count = {}, {}, {}, {}, {}, 0
+for t, fork, angle, lid, cassettes in (job_poses() if JOB else transfer_poses()):
+    count += 1
+    x, y, z = fork
+    assert c.fork(y, z, x) < 1e-6, f"arm cannot reach {np.round(fork, 3)} at {t:.2f} s"
+    for name, M in zip(CASSETTES, cassettes):
+        c.o[name].matrix_world = M
+    if JOB:
+        for name, _, T in looks.static(lid_open=lid, turn=angle):
+            name = name.removeprefix("look_")
+            if name in moving:
+                c.o[name].matrix_world = Matrix(T.tolist())
+    moved = set()
+    for name, o in c.o.items():
+        now = np.array(o.matrix_world)
+        if name not in poses or not np.allclose(now, poses[name], rtol=0, atol=1e-7):
+            poses[name] = now
+            moved.add(name)
+            trees[name] = tree(name)
+            if name in CASSETTES:
+                raised[name] = tree(name, LIFT)
     for a, b in pairs:
-        if trees[a].overlap(trees[b]):
+        if a in moved or b in moved:
+            pair = frozenset((a, b))
+            A, B = (raised.get(a, trees[a]), raised.get(b, trees[b])) if pair in RESTS else (trees[a], trees[b])
+            overlap[a, b] = bool(A.overlap(B))
+        if overlap[a, b] and frozenset((a, b)) != opener_holds(angle):
             hits.setdefault(f"{a} / {b}", []).append(round(float(t), 2))
 print(f"CLEAR {count} poses, {len(pairs)} pairs, overlaps:", {k: (v[0], v[-1]) for k, v in hits.items()} or "none")

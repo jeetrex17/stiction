@@ -50,10 +50,10 @@ def full_world(mu, dt):
     lamp = lambda n, p, e: (f'<light type="point" name="{n}"><pose>{p} 0 0 0</pose><diffuse>{e} {e} {e} 1</diffuse><specular>.2 .2 .2 1</specular>'
                             '<attenuation><range>12</range><constant>.6</constant><linear>.12</linear><quadratic>.03</quadratic></attenuation></light>')
     extra += lamp("a", "-1.6 -1.6 1.6", .75) + lamp("b", ".4 -.6 1.7", .5) + lamp("c", "-1.9 1.1 1.3", .35)
-    look = np.array([.24, .14, .12]) - [-1.62, -1.46, .82]
+    look = np.array([.34, .16, .20]) - [-1.75, -1.75, 1.05]
     yaw, pitch = np.arctan2(look[1], look[0]), -np.arctan2(look[2], np.hypot(*look[:2]))
     extra += (f'<scene><ambient>.55 .55 .57 1</ambient><background>.8 .83 .86 1</background></scene>'
-              f'<model name="cam"><static>true</static><pose>-1.62 -1.46 .82 0 {pitch} {yaw}</pose><link name="l">'
+              f'<model name="cam"><static>true</static><pose>-1.75 -1.75 1.05 0 {pitch} {yaw}</pose><link name="l">'
               f'<sensor name="camera" type="camera"><camera><horizontal_fov>1.02</horizontal_fov><image><width>{SIZE[0]}</width>'
               f'<height>{SIZE[1]}</height></image><clip><near>.05</near><far>30</far></clip></camera><always_on>1</always_on>'
               f'<update_rate>30</update_rate><topic>cell_camera</topic></sensor></link></model>')

@@ -19,7 +19,7 @@ Needs Python 3.12, and [ffmpeg](https://ffmpeg.org) for videos:
 
     python3.12 -m venv .venv
     source .venv/bin/activate
-    pip install torch genesis-world==1.4.1
+    pip install torch genesis-world==1.4.1 scipy matplotlib
     python transfer.py genesis trapezoid 0.8
 
 ## Blender (only for new pictures)

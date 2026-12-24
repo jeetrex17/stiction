@@ -29,21 +29,34 @@ def write_urdf():
     return folder
 
 
-def run(transfer, mu=d.FRICTION, dt=0.001, cone="elliptic", contact_time=None):
-    """contact_time is how quickly contacts push back. Default: the stiffest Genesis allows, 2 * dt."""
+def start(mu, dt, cone="elliptic", contact_time=None, many=False):
+    """An empty scene, and the friction material that every part uses. many: let each copy of the scene differ."""
     if not gs._initialized:
         gs.init(backend=gs.cpu, precision="64", logging_level="error")
-    folder = write_urdf()
     scene = gs.Scene(
         sim_options=gs.options.SimOptions(dt=dt, gravity=(0, 0, -d.G)),
         rigid_options=gs.options.RigidOptions(friction_cone=getattr(gs.friction_cone, cone),
-                                              constraint_timeconst=contact_time or 2 * dt),
+                                              constraint_timeconst=contact_time or 2 * dt,
+                                              batch_links_info=many),
         show_viewer=False)
-    grip = lambda: gs.materials.Rigid(friction=mu)
+    return scene, lambda: gs.materials.Rigid(friction=mu)
+
+
+def add_stands(scene, grip):
     for _, c, s in d.stand_boxes() + d.ground_boxes():
         scene.add_entity(gs.morphs.Box(pos=c, size=s, fixed=True), material=grip())
-    cassette = scene.add_entity(gs.morphs.URDF(file=f"{folder}/cassette.urdf"), material=grip())
-    fork = scene.add_entity(gs.morphs.URDF(file=f"{folder}/fork.urdf", fixed=True), material=grip())
+
+
+def add_cassette(scene, grip):
+    return scene.add_entity(gs.morphs.URDF(file=f"{write_urdf()}/cassette.urdf"), material=grip())
+
+
+def run(transfer, mu=d.FRICTION, dt=0.001, cone="elliptic", contact_time=None):
+    """contact_time is how quickly contacts push back. Default: the stiffest Genesis allows, 2 * dt."""
+    scene, grip = start(mu, dt, cone, contact_time)
+    add_stands(scene, grip)
+    cassette = add_cassette(scene, grip)
+    fork = scene.add_entity(gs.morphs.URDF(file=f"{write_urdf()}/fork.urdf", fixed=True), material=grip())
     scene.build()
 
     # Drive the fork like a motor: a force from the planned acceleration, plus a correction for

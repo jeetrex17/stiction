@@ -21,10 +21,15 @@ def pose(xyz, rpy):
 
 
 def links(q, base):
-    """World pose of the base and the six moving links. The last one is the flange."""
+    """World pose of the base and the six moving links. The last one is the flange.
+    q can be one set of joint angles, or an array of many sets."""
     out = [base]
-    for (xyz, rpy), angle in zip(JOINTS, q):
-        out.append(out[-1] @ pose(xyz, rpy) @ pose((0, 0, 0), (0, 0, angle)))
+    for (xyz, rpy), angle in zip(JOINTS, np.moveaxis(np.asarray(q), -1, 0)):
+        turn = np.zeros(angle.shape + (4, 4))
+        turn[..., 0, 0] = turn[..., 1, 1] = np.cos(angle)
+        turn[..., 1, 0], turn[..., 0, 1] = np.sin(angle), -np.sin(angle)
+        turn[..., 2, 2] = turn[..., 3, 3] = 1
+        out.append(out[-1] @ pose(xyz, rpy) @ turn)
     return out
 
 

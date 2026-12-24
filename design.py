@@ -27,7 +27,16 @@ STROKE = 0.50                    # distance from the pickup stand to the place s
 STAND = (0.170, 0.170, 0.050)
 FLOOR = -0.900                   # floor height, so a dropped cassette lands on something
 FORK_MASS = 20.0                 # of each moving fork part. Large, so the cassette can't push it around
+
+# Arm (used by run_arm.py only)
+TOOL_MASS = 1.5                  # real fork and mount, aluminium
+TOOL_COM = (0, -0.170, 0.175)
+TOOL_SIZE = (0.240, 0.200, 0.040)
+SHAKE_HZ = 15.0                  # slowest natural shake of the empty arm in its reference pose
+DAMPING = 0.05                   # how fast the shake dies: 0 never, 1 at once
+
 PLACE_TOLERANCE = 0.005          # a transfer counts as "placed" within 5 mm of the target
+TURN_TOLERANCE = 2.0             # and turned by less than 2 degrees
 
 
 def cassette_boxes():

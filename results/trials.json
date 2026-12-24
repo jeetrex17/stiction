@@ -1,0 +1,142 @@
+{
+ "trapezoid 1 s": {
+  "profile": "trapezoid",
+  "time": 1.0,
+  "dt": 0.0005,
+  "planned_peak": 2.0833767478664367,
+  "transfers": 300,
+  "failed": 59,
+  "outcomes": {
+   "off target": 59,
+   "placed": 241
+  },
+  "hit_back": 66,
+  "hit_side": 0,
+  "placed_error_mm": {
+   "median": 1.6604122714684646,
+   "p95": 3.140188078034468,
+   "worst": 4.864069806774928
+  },
+  "failure_percent_95": [
+   15.321500280412184,
+   24.62228092288365
+  ],
+  "highest_friction_that_failed": 0.21509105558702715
+ },
+ "trapezoid 1.2 s": {
+  "profile": "trapezoid",
+  "time": 1.2,
+  "dt": 0.0005,
+  "planned_peak": 1.446789408240581,
+  "transfers": 300,
+  "failed": 0,
+  "outcomes": {
+   "placed": 300
+  },
+  "hit_back": 0,
+  "hit_side": 0,
+  "placed_error_mm": {
+   "median": 1.5923755987581636,
+   "p95": 2.471875309864471,
+   "worst": 3.5542474242598283
+  },
+  "failure_percent_95": [
+   0,
+   1.2220974694293552
+  ],
+  "highest_friction_that_failed": null
+ },
+ "trapezoid 1.4 s": {
+  "profile": "trapezoid",
+  "time": 1.4,
+  "dt": 0.0005,
+  "planned_peak": 1.062947320340019,
+  "transfers": 300,
+  "failed": 0,
+  "outcomes": {
+   "placed": 300
+  },
+  "hit_back": 0,
+  "hit_side": 0,
+  "placed_error_mm": {
+   "median": 1.5764827480912729,
+   "p95": 2.4384283161801057,
+   "worst": 2.7247902224621274
+  },
+  "failure_percent_95": [
+   0,
+   1.2220974694293552
+  ],
+  "highest_friction_that_failed": null
+ },
+ "scurve 1.2 s": {
+  "profile": "scurve",
+  "time": 1.2,
+  "dt": 0.0005,
+  "planned_peak": 1.8518518518518472,
+  "transfers": 300,
+  "failed": 16,
+  "outcomes": {
+   "off target": 16,
+   "placed": 284
+  },
+  "hit_back": 18,
+  "hit_side": 0,
+  "placed_error_mm": {
+   "median": 1.6146218456639165,
+   "p95": 2.4189144403344356,
+   "worst": 3.047671570660911
+  },
+  "failure_percent_95": [
+   3.078831977347807,
+   8.516676490951426
+  ],
+  "highest_friction_that_failed": 0.1614967951676289
+ },
+ "scurve 1.4 s": {
+  "profile": "scurve",
+  "time": 1.4,
+  "dt": 0.0005,
+  "planned_peak": 1.3605442176870717,
+  "transfers": 300,
+  "failed": 0,
+  "outcomes": {
+   "placed": 300
+  },
+  "hit_back": 0,
+  "hit_side": 0,
+  "placed_error_mm": {
+   "median": 1.5692063743680322,
+   "p95": 2.433372875922297,
+   "worst": 2.7333480022975194
+  },
+  "failure_percent_95": [
+   0,
+   1.2220974694293552
+  ],
+  "highest_friction_that_failed": null
+ },
+ "quintic 1.4 s": {
+  "profile": "quintic",
+  "time": 1.4,
+  "dt": 0.0005,
+  "planned_peak": 1.4728323213797916,
+  "transfers": 300,
+  "failed": 0,
+  "outcomes": {
+   "placed": 300
+  },
+  "hit_back": 0,
+  "hit_side": 0,
+  "placed_error_mm": {
+   "median": 1.5688239937088657,
+   "p95": 2.4336945269955232,
+   "worst": 2.7348615664617255
+  },
+  "failure_percent_95": [
+   0,
+   1.2220974694293552
+  ],
+  "highest_friction_that_failed": null
+ }
+}

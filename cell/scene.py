@@ -24,7 +24,20 @@ class Cell:
     def __init__(self, only=None):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         self.robot = looks.Arm()
-        self.o = {make.__name__: make() for make in parts.ALL if only is None or make.__name__ in only}
+        wanted = lambda part: only is None or part in only
+        self.o = {n: getattr(parts, n)() for n in ("cassette", "fork", "mount") if wanted(n)}
+        made = {}                                   # repeated parts share one mesh
+        for name, file, T in looks.static():
+            part = os.path.basename(file)[:-4]
+            if not wanted(part):
+                continue
+            if part in made:
+                o = made[part].copy()
+                bpy.context.scene.collection.objects.link(o)
+            else:
+                o = made[part] = getattr(parts, part)()
+            o.matrix_world = Matrix(T.tolist())
+            self.o[name.removeprefix("look_")] = o
         if only is None or "arm" in only:
             for name in arm.MESHES:
                 self.o["arm_" + name] = self._load(name)
@@ -50,11 +63,11 @@ class Cell:
         meshes[0].name = "arm_" + name
         return meshes[0]
 
-    def fork(self, y, z):
+    def fork(self, y, z, x=0):
         for name in ("fork", "mount"):
-            self.o[name].matrix_world = shift(0, y, z)
+            self.o[name].matrix_world = shift(x, y, z)
         if "arm_base" in self.o:
-            for name, _, T in self.robot.poses(y, z):
+            for name, _, T in self.robot.poses(y, z, x):
                 self.o[name].matrix_world = Matrix(T.tolist())
         bpy.context.view_layer.update()
         return self.robot.error if "arm_base" in self.o else 0

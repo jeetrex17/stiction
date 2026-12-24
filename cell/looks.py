@@ -1,7 +1,7 @@
 """Where every visual mesh goes, for both simulators. Pictures only: nothing here can collide.
 
 static()     -> [(name, mesh file, 4x4 pose)] for everything that stands still
-Arm().poses(y, z) -> the same list for the arm, given the fork position
+Arm().poses(y, z, x=0) -> the same list for the arm, given the fork position
 """
 import os
 import sys
@@ -16,12 +16,27 @@ def mesh(name):
     return f"{here}/meshes/{name}.glb"
 
 
-def at(x=0, y=0, z=0):
-    return arm.pose((x, y, z), (0, 0, 0))
+def at(x=0, y=0, z=0, rx=0, rz=0):
+    return arm.pose((x, y, z), (rx, 0, rz))
 
 
-def static():
-    return [("look_" + name, mesh(name), at()) for name in ("pedestal", "stands", "process_tool", "room")]
+def static(lid_open=0, turn=0):
+    """lid_open: how far the opener has lifted the lid of the box facing the stands, in degrees.
+    turn: turntable angle in radians."""
+    robot = at(L.ROBOT[0], L.ROBOT[1], L.FLOOR)                 # the robot stands on the floor
+    post = robot @ at(z=L.TABLE_Z)                              # the pedestal and the opener do not turn
+    table = post @ at(rz=turn)
+    out = [(n, n, at()) for n in ("stands", "process_tool", "room")]
+    out += [("base", "base", robot), ("housing", "housing", robot @ at(z=L.HOUSING_Z)),
+            ("turntable", "turntable", table), ("pedestal", "pedestal", post)]
+    swing = np.radians(-lid_open)
+    facing = round(-turn / (np.pi / 2)) % 4
+    for k in range(4):
+        box = table @ at(rz=k * np.pi / 2) @ at(-L.BOX_OUT, -L.BOX_SIDE, L.HOLDER)
+        out += [(f"lotbox_base_{k}", "lotbox_base", box),
+                (f"lotbox_lid_{k}", "lotbox_lid", box @ at(0, *L.HINGE, rx=swing if k == facing else 0))]
+    out.append(("opener", "opener", post @ at(0, -L.BOX_SIDE + L.HINGE[0], L.HOLDER + L.HINGE[1], rx=swing)))
+    return [("look_" + name, mesh(part), T) for name, part, T in out]
 
 
 class Arm:
@@ -29,13 +44,16 @@ class Arm:
     def __init__(self):
         self.q, self.base = L.START, at(*L.ROBOT)
 
-    def poses(self, y, z):
-        T = at(0, y, z)
+    def poses(self, y, z, x=0):
+        T = at(x, y, z)
         T[:3, :3] = np.column_stack([[1, 0, 0], [0, 0, -1], [0, 1, 0]])      # flange faces along the fork
         T[:3, 3] += L.FLANGE
         self.q, self.error = arm.solve(T, self.q, self.base)
+        return self.at(self.q)
+
+    def at(self, q):
         return [("arm_" + n, mesh("arm_" + n), link @ arm.pose(*off))
-                for link, (n, off) in zip(arm.links(self.q, self.base), arm.MESHES.items())]
+                for link, (n, off) in zip(arm.links(q, self.base), arm.MESHES.items())]
 
 
 def quat(T):

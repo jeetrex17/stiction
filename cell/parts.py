@@ -461,35 +461,61 @@ def rack():
     return p.finish()
 
 
+WEST, EAST, SOUTH, NORTH = -3.5, 6.95, -4.55, 1.95       # inside faces of the room's walls
+CORNER = -2.25                       # y where the bays end and the main aisle begins
+
+
+def tool_front(p, x, out, y, wide):
+    """A plain neighbouring tool, 0.73 m deep. Its front is at x and faces +x (out = 1) or -x (out = -1)."""
+    z = L.FLOOR
+    at = lambda depth: x - out * depth                                            # so many metres behind the front
+    span = lambda d0, d1, y0, y1, z0, z1, mat, r: p.span((min(at(d0), at(d1)), y0, z + z0), (max(at(d0), at(d1)), y1, z + z1), mat, r)
+    span(0, .73, y, y + wide, .08, 1.95, "panel", .010)
+    span(.03, .70, y + .02, y + wide - .02, 0, .085, "dark", .004)
+    span(-.008, .002, y + .12, y + wide - .12, .95, 1.65, "glass", .006)
+    span(-.010, .002, y + .20, y + .48, .66, .84, "screen", .004)
+    for k, col in enumerate(("green", "yellow", "red")):
+        p.cylinder((at(.20), y + .2, z + 1.96 + k * .055), (at(.20), y + .2, z + 2.012 + k * .055), .024, col, .003, sides=24)
+
+
+def between_bays():
+    """Two rows of tools, back to back, with the service corridor between them closed off."""
+    p, z, top = Part("between_bays"), L.FLOOR, L.FLOOR + 2.75
+    for k in range(4):
+        y = CORNER + k * 1.05
+        tool_front(p, 2.55, -1, y, 1.0)
+        tool_front(p, 4.35, 1, y, 1.0)
+    p.span((3.30, CORNER, z), (3.60, NORTH, top), "white", .004)
+    return p.finish()
+
+
+def next_tool():
+    """The tool beside ours, and the walls that close off the service corridor behind both."""
+    p, z, top = Part("next_tool"), L.FLOOR, L.FLOOR + 2.75
+    tool_front(p, -.17, 1, CORNER, 1.62)
+    p.span((-1.40, CORNER, z), (-1.35, NORTH, top), "white", .004)
+    p.span((WEST, CORNER, z), (-1.40, CORNER + .05, top), "white", .004)
+    return p.finish()
+
+
 def room():
-    """Cleanroom shell: raised floor, wall panels, filter ceiling with lights."""
-    p = Part("room")
-    z, top = L.FLOOR, L.FLOOR + 2.75
-    tile, n = .60, 6
-    for i in range(-n, n):
-        for j in range(-n, 5):
+    """Cleanroom shell: raised floor and wall panels. Two bays open onto a main aisle, which has windows for visitors."""
+    p, z, top = Part("room"), L.FLOOR, L.FLOOR + 2.75
+    tile = .60
+    for i in range(-6, 12):
+        for j in range(-8, 4):
             a, b = i * tile + .1, j * tile + .02
             p.span((a + .0015, b + .0015, z - .03), (a + tile - .0015, b + tile - .0015, z), "floor", .002)
-    p.span((-3.6, -3.7, z - .06), (3.8, 3.1, z - .031), "dark", 0)
-    for i in range(6):                          # back wall
-        p.span((-3.5 + i * 1.2 + .003, 1.95, z), (-2.3 + i * 1.2 - .003, 2.0, top), "white", .004)
-    for i in range(5):                          # side wall behind the robot
-        p.span((3.3, -3.4 + i * 1.1 + .003, z), (3.35, -2.3 + i * 1.1 - .003, top), "white", .004)
-    for i in range(5):                          # wall behind the tool
-        p.span((-3.55, -3.4 + i * 1.1 + .003, z), (-3.5, -2.3 + i * 1.1 - .003, top), "white", .004)
-    for i in range(6):                          # wall behind the storage rack
-        p.span((-3.5 + i * 1.2 + .003, -3.75, z), (-2.3 + i * 1.2 - .003, -3.7, top), "white", .004)
-    for j in range(4):                          # neighbouring tools along that wall
-        y = -3.1 + j * 1.15
-        p.span((2.55, y, z + .08), (3.28, y + 1.10, z + 1.95), "panel", .010)
-        p.span((2.542, y + .12, z + .95), (2.552, y + .98, z + 1.65), "glass", .006)
-        p.span((2.540, y + .20, z + .66), (2.552, y + .48, z + .84), "screen", .004)
-        for k, col in enumerate(("green", "yellow", "red")):
-            p.cylinder((2.75, y + .2, z + 1.96 + k * .055), (2.75, y + .2, z + 2.012 + k * .055), .024, col, .003, sides=24)
-    for i in range(-3, 3):                      # ceiling: filters and light strips
-        for j in range(-3, 2):
-            p.span((i * 1.2 + .03, j * 1.2 + .03, top), (i * 1.2 + 1.17, j * 1.2 + 1.17, top + .02), "panel", .004)
-        p.span((i * 1.2 - .06, -3.5, top - .012), (i * 1.2 + .06, 2.4, top - .002), "light", .001)
+    p.span((WEST - .1, SOUTH - .3, z - .06), (EAST + .4, NORTH + .5, z - .031), "dark", 0)
+    for i in range(9):
+        a, b = WEST + i * 1.2 + .003, min(WEST + (i + 1) * 1.2, EAST) - .003
+        p.span((a, NORTH, z), (b, NORTH + .05, top), "white", .004)
+        p.span((a, SOUTH - .05, z), (b, SOUTH, top), "white", .004)
+        p.span((a + .15, SOUTH - .01, z + 1.0), (b - .15, SOUTH + .006, z + 1.9), "glass", .004)
+    for i in range(6):
+        a, b = SOUTH + i * 1.1 + .003, min(SOUTH + (i + 1) * 1.1, NORTH) - .003
+        p.span((WEST - .05, a, z), (WEST, b, top), "white", .004)
+        p.span((EAST, a, z), (EAST + .05, b, top), "white", .004)
     # floor marking round the robot's two parking places: at the stands and at the storage rack
     for x, y in (L.ROBOT[:2], L.RACK[:2]):
         for a, b in (((-.52, -.56), (.52, -.50)), ((-.52, .50), (.52, .56)), ((-.52, -.56), (-.46, .56)), ((.46, -.56), (.52, .56))):
@@ -497,5 +523,15 @@ def room():
     return p.finish()
 
 
+def ceiling():
+    """Filters and light strips. A part of its own, so that a camera can look in from above."""
+    p, top = Part("ceiling"), L.FLOOR + 2.75
+    for i in range(-3, 6):
+        for j in range(-4, 2):
+            p.span((i * 1.2 + .03, j * 1.2 + .03, top), (i * 1.2 + 1.17, j * 1.2 + 1.17, top + .02), "panel", .004)
+        p.span((i * 1.2 - .06, SOUTH + .1, top - .012), (i * 1.2 + .06, NORTH - .1, top - .002), "light", .001)
+    return p.finish()
+
+
 ALL = [cassette, fork, mount, base, housing, turntable, pedestal, lotbox_base, lotbox_lid, opener,
-       stands, process_tool, rack, room]
+       stands, process_tool, next_tool, between_bays, rack, room, ceiling]

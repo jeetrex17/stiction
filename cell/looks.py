@@ -34,8 +34,11 @@ def static(lid_open=0, turn=0, base=PARKED, tool=True):
     robot = robot_pose(base)
     post = robot @ at(z=L.TABLE_Z)                              # the pedestal and the opener do not turn
     table = post @ at(rz=turn)
-    out = [(n, n, at()) for n in ("stands", "process_tool", "room") if tool or n != "process_tool"]
-    out.append(("rack", "rack", robot_pose((*L.RACK[:2], np.radians(L.RACK[2]))) @ np.linalg.inv(robot_pose())))
+    out = [(n, n, at()) for n in ("stands", "between_bays", "room", "ceiling")]
+    if tool:
+        out += [("process_tool", "process_tool", at()), ("process_tool_next", "next_tool", at())]
+    rack = robot_pose((*L.RACK[:2], np.radians(L.RACK[2]))) @ np.linalg.inv(robot_pose())
+    out += [("rack", "rack", rack), ("rack_next", "rack", rack @ at(y=1.55))]
     out += [("base", "base", robot), ("housing", "housing", robot @ at(z=L.HOUSING_Z)),
             ("turntable", "turntable", table), ("pedestal", "pedestal", post)]
     swing = np.radians(-lid_open)
@@ -84,7 +87,9 @@ def quat(T):
 
 
 VIEWS = {   # camera position, look at, lens (mm, for a 36 mm wide picture), hidden parts, rides on the robot?
-    "aisle": ((2.20, 1.75, 1.45), (.72, -1.10, .02), 22, (), False),
+    "map": ((2.75, -4.90, 9.10), (2.75, -1.50, -.90), 34, ("ceiling",), False),
+    "follow": ((0, -1.60, 2.35), (-.05, .80, .85), 20, (), True),
+    "corner": ((2.20, -4.20, 1.60), (5.30, -2.10, -.12), 24, (), False),
     "dock": ((2.10, -2.45, 1.35), (.36, .20, .12), 25, (), False),
     "tool": ((-1.62, -1.92, 1.05), (.30, .18, .20), 26, ("process_tool",), False),
     "carry": ((-1.05, -1.05, .80), (.17, .10, .20), 48, ("process_tool",), False),
@@ -92,7 +97,7 @@ VIEWS = {   # camera position, look at, lens (mm, for a 36 mm wide picture), hid
     "pickup": ((-.50, -.72, .72), (.36, .00, .19), 40, ("process_tool",), False),
     "lid": ((-.42, -.62, 1.00), (.40, .06, .34), 40, ("process_tool",), False),
     "under": ((-.35, -.62, .46), (.40, -.02, .22), 48, ("process_tool",), False),
-    "boxes": ((-1.05, -.95, 1.95), (-.02, -.04, 1.03), 45, ("lotbox_lid", "opener", "process_tool"), True),
+    "boxes": ((-.86, -.78, 1.78), (-.02, -.04, 1.03), 37, ("lotbox_lid", "opener", "process_tool"), True),
 }
 
 

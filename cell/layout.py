@@ -8,7 +8,9 @@ FLOOR = -0.900                       # same as design.py
 ROBOT = (0.70, 0.15, 0.43)           # where the arm bolts on: top of the centre post of the parked robot
 START = [-1.73, -2.40, -1.63, -2.26, 1.41, 3.14]     # joint angles to start solving from: elbow up
 FLANGE = (0.0, -0.255, 0.175)        # the arm's flange, measured from the fork
-RACK = (1.10, -2.25, 90)             # where the robot parks at the storage rack: x, y, and turn in degrees
+RACK = (5.40, 0.15, 180)             # where the robot parks at the storage rack, in the next bay: x, y, and turn in degrees
+LANE = 1.10                          # x of the line it drives along in the tool's bay
+AISLE = -3.40                        # y of the line it drives along in the main aisle, which joins the bays
 
 # Mobile robot: base, housing, turntable and pedestal  (heights above the floor)
 BASE = (0.75, 0.70, 0.385)           # width, length, height

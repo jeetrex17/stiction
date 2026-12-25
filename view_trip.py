@@ -74,7 +74,7 @@ def by_gazebo(rows, view):
                          f'</camera><always_on>1</always_on><update_rate>{FPS}</update_rate><topic>trip_camera</topic></sensor>')
     lamp = lambda n, p, e: (f'<light type="point" name="{n}"><pose>{p} 0 0 0</pose><diffuse>{e} {e} {e} 1</diffuse><specular>.2 .2 .2 1</specular>'
                             '<attenuation><range>12</range><constant>.6</constant><linear>.12</linear><quadratic>.03</quadratic></attenuation></light>')
-    world += lamp("a", "-1.6 -1.6 1.6", .7) + lamp("b", ".4 -.6 1.7", .5) + lamp("c", "1.6 -1.8 1.6", .5) + lamp("d", "1.8 1.2 1.4", .4)
+    world += lamp("a", "-1.6 -1.6 1.6", .7) + lamp("b", ".4 -.6 1.7", .5) + lamp("c", "1.6 -1.8 1.6", .5) + lamp("d", "1.8 1.2 1.4", .4) + lamp("e", "5.0 -2.2 1.6", .6)
     world += "<scene><ambient>.55 .55 .57 1</ambient><background>.8 .83 .86 1</background></scene></world></sdf>"
     path, models, pictures = tempfile.mkdtemp() + "/view.sdf", {}, {}
     open(path, "w").write(world)

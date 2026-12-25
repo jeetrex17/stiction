@@ -29,15 +29,16 @@ class Film:
             if n:
                 bpy.context.scene.collection.objects.link(o)
         for at, to, size, watts, colour in (                       # soft light over the whole bay
-                ((1.1, -1.6, 1.80), (1.1, -1.6, 0), (2.6, 3.0), 95, (1, .98, .95)), ((1.2, .6, 1.80), (.6, .3, 0), (2.4, 2.0), 75, (1, .98, .95)),
-                ((-1.6, -1.6, 1.75), (0, 0, 0), (1.6, 1.0), 45, (1, .98, .95)), ((2.3, 1.2, 1.3), (.6, 0, 0), (1.0, 1.2), 22, (.85, .93, 1))):
+                ((1.1, -1.2, 1.80), (1.1, -1.2, 0), (2.4, 2.2), 70, (1, .98, .95)), ((1.2, .6, 1.80), (.6, .3, 0), (2.4, 2.0), 75, (1, .98, .95)),
+                ((-1.6, -1.6, 1.75), (0, 0, 0), (1.6, 1.0), 45, (1, .98, .95)), ((2.3, 1.2, 1.3), (.6, 0, 0), (1.0, 1.2), 22, (.85, .93, 1)),
+                ((2.6, -3.4, 1.80), (2.6, -3.4, 0), (7.0, 1.6), 150, (1, .98, .95)), ((5.3, -.2, 1.80), (5.3, -.2, 0), (1.5, 3.6), 85, (1, .98, .95))):
             area(at, to, size, watts, colour)
         if video:
             video_settings(pixels)
         else:
             dress()
             settings((960, 540) if QUICK else (1600, 900), 24 if QUICK else 128)
-        bpy.context.scene.view_settings.exposure = .1 if video else -.55
+        bpy.context.scene.view_settings.exposure = .1 if video else -.8
 
     def view(self, name):
         at, to, lens, hidden, self.rides = VIEWS[name]

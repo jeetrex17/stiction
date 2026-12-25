@@ -1,7 +1,7 @@
 """Make the two films in docs/ from recorded trips. Needs Blender and ffmpeg.
   python films.py trip        the good trip
   python films.py mistakes    four things that go wrong
-Record the trips first:  python trip.py   and with  --stop 4,  --turn 0.8,  --park 0 5 1,  --accel 4.5"""
+Record the trips first:  python trip.py   and with  --stop 2.5 --where corner,  --turn 0.8,  --park 0 5 1,  --accel 4.5"""
 import os
 import subprocess
 import sys
@@ -12,24 +12,25 @@ from PIL import Image, ImageDraw, ImageFont
 BLENDER = os.environ.get("BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender")
 
 
-def log(accel="1.5", turn="3", stop="0", park="0_0_0"):
-    return f"runs/trip_accel{accel}_turn{turn}_stop{stop}_park{park}_mu0.3_dt0.0005.npy"
+def log(accel="1.5", turn="3", stop="0", park="0_0_0", more=""):
+    return f"runs/trip_accel{accel}_turn{turn}_stop{stop}_park{park}_mu0.3_dt0.0005{more}.npy"
 
 
 FILMS = {   # recording, view, from and to in seconds, speed, caption
     "trip": [
-        (log(), "aisle", 0.2, 5.4, 1.5, "Drives from the storage rack to the tool. Top speed 0.8 m/s"),
-        (log(), "dock", 5.4, 13.6, 2, "Moves in sideways and parks. The suction arm opens the first box"),
-        (log(), "tool", 13.6, 28.0, 2.5, "The arm carries a cassette over. Only friction and the back of the fork hold it (tool hidden)"),
-        (log(), "boxes", 30.8, 36.4, 2, "The table turns a quarter, to bring the next box round (lids hidden here)"),
-        (log(), "tool", 37.0, 51.8, 2.5, "The second one goes to the other load position. Both land within 0.2 mm of the target")],
+        (log(), "map", 0.2, 11.5, 2.5, "Drives from the storage rack to the main aisle. Top speed 0.8 m/s"),
+        (log(), "follow", 11.5, 18.8, 2, "Slows down for each corner, then drives up to the tool"),
+        (log(), "dock", 18.8, 27.0, 2, "Moves in sideways and parks. The suction arm opens the first box"),
+        (log(), "tool", 27.0, 41.4, 2.5, "The arm carries a cassette over. Only friction and the back of the fork hold it (tool hidden)"),
+        (log(), "boxes", 44.2, 49.8, 2, "The table turns a quarter, to bring the next box round (lids hidden here)"),
+        (log(), "tool", 50.4, 65.2, 2.5, "The second one goes to the other load position. Both land within 0.3 mm of the target")],
     "mistakes": [
-        (log(stop="4"), "boxes", 2.7, 4.2, .4, "1. Emergency stop at 4 m/s². The cassettes slide inside their boxes"),
-        (log(stop="4"), "tool", 13.2, 16.6, 1, "The first one has moved 9 mm. The fork runs into it, and the arm has to stop"),
-        (log(turn="0.8"), "boxes", 32.0, 33.8, .4, "2. The table turns in 0.8 s instead of 3 s"),
-        (log(turn="0.8"), "tool", 33.6, 36.4, 1, "The next cassette has moved in its box. The fork runs into it again"),
-        (log(park="0_5_1"), "landing", 21.4, 26.0, 1.5, "3. Parks 5 mm and 1 degree off. The cassette lands 9.5 mm off. The limit is 5"),
-        (log(accel="4.5"), "landing", 19.9, 23.4, .7, "4. The arm carries too hard, 4.5 m/s². The cassette slides and lands 29 mm off")],
+        (log(stop="2.5", more="_corner"), "boxes", 12.8, 14.3, .4, "1. Emergency stop in a corner, 2.5 m/s². The first cassette slides in its box"),
+        (log(stop="2.5", more="_corner"), "landing", 37.0, 41.6, 1.5, "So it also lands 7 mm off. The limit is 5"),
+        (log(turn="0.8"), "boxes", 45.4, 47.2, .4, "2. The table turns in 0.8 s instead of 3 s"),
+        (log(turn="0.8"), "tool", 47.0, 49.8, 1, "The next cassette has moved in its box. The fork runs into it, and the arm has to stop"),
+        (log(park="0_5_1"), "landing", 34.8, 39.4, 1.5, "3. Parks 5 mm and 1 degree off. The cassette lands 9.6 mm off. The limit is 5"),
+        (log(accel="4.5"), "landing", 33.3, 36.8, .7, "4. The arm carries too hard, 4.5 m/s². The cassette slides and lands 28 mm off")],
 }
 
 

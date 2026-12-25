@@ -29,29 +29,33 @@ FONTS = {size: ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", size) f
 
 
 def cases():
-    """name: (options of the trip, title, shots). A shot is: view, from, to, speed, caption, what to measure on which cassette."""
+    """name: (options of the trip, title, shots). A shot is: view, from, to, speed, caption, what to measure on which cassette,
+    and the options of another trip, if the shot comes from that one."""
     T = Trip()
-    dock, lid, reach, up = T.drive.starts[-1], T.job.lids[0][1], T.job.enters, T.job.lifts[0] + 1.5
+    corner, dock, lid, reach, up = T.drive.starts[3], T.drive.starts[-1], T.job.lids[0][1], T.job.enters, T.job.lifts[0] + 1.5
     gone, turn = T.job.leaves, T.job.turns[0][1]
     yield "good", {}, "A good trip", [
-        ("aisle", .2, dock, 1.5, "Drives from the storage rack at up to 0.8 m/s", "box", 0),
-        ("dock", dock, lid - .2, 2, "Parks at the tool", "box", 0),
+        ("map", .2, corner, 2.5, "Drives from the storage rack to the main aisle, at up to 0.8 m/s", "box", 0),
+        ("follow", corner, dock, 2, "It slows down to 0.55 m/s for each corner", "box", 0),
+        ("dock", dock, lid - .2, 2, "Moves in sideways and parks at the tool", "box", 0),
         ("lid", lid - .2, lid + 1.2, .5, "The lid is only drawn, not simulated", "box", 0),
         ("under", reach[0] - .3, up, 1, "The fork has no motor and no clamp. It lifts the cassette by its side bars", "box", 0),
         ("tool", up, gone[0], 2.5, "Carries the first cassette over", "target", 0),
         ("boxes", turn - .5, turn + 3.5, 2, "The table turns a quarter in 3 s" + HIDDEN, "box", 1),
         ("carry", reach[1] - .5, gone[1], 2.5, "Carries the second cassette over", "target", 1)]
-    T = Trip(speed=2.2)
-    yield "too_fast", dict(speed=2.2), "Robot drives too fast: 2.2 m/s instead of 0.8", [
-        ("aisle", .2, T.drive.starts[-1], .7, "The robot speeds up, brakes and turns much harder", "box", 0),
-        ("boxes", .4, .8 + T.drive.up.time, .3, "Friction cannot hold the cassettes. They slide" + HIDDEN, "box", 0),
+    T = Trip(speed=1.8)
+    corner = T.drive.starts[1]
+    yield "too_fast", dict(speed=1.8), "Takes the corners too fast: 1.24 m/s instead of 0.55", [
+        ("map", .2, T.drive.starts[-1], 1.2, "Driving 2.25 times as fast makes every push 5 times as hard", "box", 0),
+        ("boxes", corner + .1, corner + 1.3, .25, "In the first corner, three of the four cassettes slide" + HIDDEN, "box", 0),
         ("pickup", T.job.enters[0] - .5, T.job.lifts[0] + 1, .7, CRASH, "late", 0)]
-    T = Trip(stop=4)
-    brake = T.drive.starts[1]
-    yield "stop", dict(stop=4), "Emergency stop: brakes at 4 m/s²", [
-        ("aisle", .5, brake + 1.2, 1, "Driving normally, then a sudden stop", "box", 0),
-        ("boxes", brake - .2, brake + .6, .2, "The robot brakes. The cassettes slide in their boxes" + HIDDEN, "box", 0),
-        ("pickup", T.job.enters[0] - .5, T.job.lifts[0] + 1, .7, CRASH, "late", 0)]
+    T, straight = Trip(stop=2.5, where="corner"), dict(stop=2.5)
+    brake, before = T.drive.brake, Trip(**straight).drive.brake
+    yield "stop", dict(stop=2.5, where="corner"), "Emergency stop: brakes at 2.5 m/s²", [
+        ("boxes", before - .2, before + .6, .25, "On a straight, friction holds all four cassettes" + HIDDEN, "slide", 0, straight),
+        ("follow", brake - 1.6, brake + 1, 1, "The same stop in a corner, while the robot is also turning", "slide", 0),
+        ("boxes", brake - .2, brake + .6, .2, "Now the first cassette slides until it touches the wall of its box" + HIDDEN, "slide", 0),
+        ("landing", T.job.leaves[0] - 5, T.job.leaves[0], 1.5, "The fork still fits, but the cassette lands as far off as it slid", "target", 0)]
     T = Trip(turn=.8)
     turn = T.job.turns[0][1]
     yield "fast_turn", dict(turn=.8), "Table turns too fast: 0.8 s instead of 3 s", [
@@ -81,6 +85,8 @@ def measure(log, times, what, n, job):
     cassette = row[:, 20 + 7 * n:27 + 7 * n]
     if what == "box":                                    # only sideways: that decides whether the fork still fits
         return f"Cassette {n + 1}, sideways in its box", in_box(row, n)[0][:, :1]
+    if what == "slide":                                  # in both directions
+        return f"Cassette {n + 1}, slid in its box", in_box(row, n)[0][:, :2]
     if what == "fork":
         return f"Cassette {n + 1}, moved on the fork", on_fork(cassette, row[:, 1:4], row[:, 4:13].reshape(-1, 3, 3))[:, :2]
     if what == "park":
@@ -171,19 +177,24 @@ def pictures(path):
     return np.frombuffer(data, np.uint8).reshape(-1, SIZE[1], SIZE[0], 3)
 
 
-def film(name, options, title, shots):
+def load(options):
+    """The two recordings of one trip, and its plan."""
     files = [recording(options, s) for s in NAMES]
-    logs = [np.load(f) for f in files]
-    trip = Trip(**options)
-    ends = [verdict(score(log, trip.job)) for log in logs]
-    stops = [log[(log[:, 54] > 0).argmax(), 0] if (log[:, 54] > 0).any() else np.inf for log in logs]
+    return files, [np.load(f) for f in files], Trip(**options)
+
+
+def film(name, options, title, shots):
+    main = load(options)
+    sources = [load(shot[7]) if len(shot) > 7 else main for shot in shots]
+    ends = [verdict(score(log, main[2].job)) for log in main[1]]
     with ThreadPoolExecutor(4 if QUICK else 3) as pool:
-        list(pool.map(lambda a: draw(name, *a), [(s, f, shot) for shot in shots for s, f in zip(NAMES, files)]))
+        list(pool.map(lambda a: draw(name, *a), [(s, f, shot) for shot, (files, *_) in zip(shots, sources) for s, f in zip(NAMES, files)]))
     video = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "1920x1080", "-r", str(FPS), "-i", "-",
                               "-crf", "24", "-pix_fmt", "yuv420p", "-movflags", "+faststart", f"docs/both_{name}.mp4"], stdin=subprocess.PIPE)
     count, before = 0, 0
-    for shot in shots:
-        _, start, end, speed, caption, what, n = shot
+    for shot, (_, logs, trip) in zip(shots, sources):
+        _, start, end, speed, caption, what, n = shot[:7]
+        stops = [log[(log[:, 54] > 0).argmax(), 0] if (log[:, 54] > 0).any() else np.inf for log in logs]
         times = np.arange(start, end, speed / FPS)
         panels = [pictures(clip(name, shot, s)) for s in NAMES]
         assert all(len(p) == len(times) for p in panels), f"{name}: a shot in runs/both has the wrong length"
@@ -214,14 +225,14 @@ def film(name, options, title, shots):
                     continue
                 pen.text((x + 40, 922), label, font=FONTS[30], fill="white", anchor="lm")
                 pen.text((x + 40, 995), f"{value[i]:.1f} mm", font=FONTS[76], fill=RED if what in ("box", "late") and value[i] > LIMIT else "white", anchor="lm")
-                if what in ("box", "fork"):
+                if what in ("box", "slide", "fork"):
                     graph(pen, x + 590, 915, value, i, top, times[-1] - start, what == "box")
                 if what == "target":
                     bullseye(pen, x + 850, 980, off[i], top)
             pen.line((960, 100, 960, 820), fill=DARK, width=6)
             video.stdin.write(page.tobytes())
             count += 1
-        before = end
+        before = end if len(shot) == 7 else before
     video.stdin.close()
     if video.wait():
         sys.exit(f"ffmpeg could not make docs/both_{name}.mp4")

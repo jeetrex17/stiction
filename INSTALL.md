@@ -36,15 +36,15 @@ The models are already built, so you only need Blender to change them or render 
 
 `python films.py trip` and `python films.py mistakes` make the two trip films from recorded trips. They take about ten minutes each.
 
-`blender -b --factory-startup -P cell/photos.py` draws the photos and moving pictures in the README. It needs three trips recorded in Genesis: `python trip.py`, the same with `--stop 4`, and with `--accel 4.5`.
+`blender -b --factory-startup -P cell/photos.py` draws the photos and moving pictures in the README. It needs three trips recorded in Genesis: `python trip.py`, the same with `--speed 1.8`, and with `--accel 4.5`.
 
 If Blender is not in the Mac Applications folder, set `BLENDER` to its path.
 
 ## The side-by-side videos
 
-This needs both simulators. Activate the Genesis environment, then record the six trips in each of them:
+This needs both simulators. Activate the Genesis environment, then record the seven trips in each of them:
 
-    for trip in "" "--speed 2.2" "--stop 4" "--turn 0.8" "--park 0 5 1" "--accel 4.5"; do
+    for trip in "" "--speed 1.8" "--stop 2.5" "--stop 2.5 --where corner" "--turn 0.8" "--park 0 5 1" "--accel 4.5"; do
         sh -c "python trip.py $trip"
         sh -c "pixi run python trip.py --gazebo $trip"
     done
@@ -53,7 +53,7 @@ Then `python both.py` draws them with Blender. All six take about an hour. It ru
 
 `python both.py --quick` lets the two simulators draw instead. That takes a few minutes and looks plainer. It starts Gazebo through pixi, so both simulators must be installed.
 
-The two close calls in [DETAILS.md](DETAILS.md) come from `--stop 3` and `--turn 0.9`. Add `--gazebo --square` for Gazebo's standard engine.
+The two close calls in [DETAILS.md](DETAILS.md) come from `--stop 2.5 --where corner` and `--turn 0.9`. Add `--gazebo --square` for Gazebo's standard engine.
 
 The friction test needs its own three recordings. The last command joins everything into `docs/demo.mp4`:
 

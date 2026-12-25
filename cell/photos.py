@@ -9,26 +9,27 @@ import tempfile
 import bpy
 from mathutils import Vector
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.getcwd()]
 import looks
 from film import QUICK, Film
 from scene import area
+from trip import file_name
 
-GOOD, STOP, ROUGH = "trip_accel1.5_turn3_stop0", "trip_accel1.5_turn3_stop4", "trip_accel4.5_turn3_stop0"      # recordings in runs/
+GOOD, FAST, ROUGH = file_name(), file_name(speed=1.8), file_name(accel=4.5)      # recordings
 FPS = 12
 TOOL = ("process_tool",)                                        # hidden, because the camera stands inside it
-ABOVE = ("process_tool", "room", "lotbox_lid", "opener", "arm", "fork", "mount", "stands")
+ABOVE = ("process_tool", "room", "ceiling", "between_bays", "lotbox_lid", "opener", "arm", "fork", "mount", "stands")
 SHOTS = {   # recording, seconds (or start, end, speed for a moving picture), camera position, look at, lens, hidden parts, the camera rides on
-    "carry": (GOOD, 21.0, (-.62, -.22, .60), (.09, .36, .40), 36, TOOL, None),
-    "pickup": (GOOD, 14.9, (-.35, -.75, .60), (.44, .00, .27), 40, TOOL, None),
-    "wafers": (GOOD, 28.5, (-.34, .08, .36), (.00, .50, .125), 47, TOOL, None),
-    "placed": (GOOD, 49.5, (-.68, -.50, .34), (.10, .24, .10), 36, TOOL, None),
-    "above": (GOOD, 11.0, (.70, .15, 2.40), (.70, .151, .00), 43, ABOVE, None),
-    "crash": (STOP, 16.2, (-.40, -.52, .52), (.38, .02, .23), 42, TOOL, None),
-    "drive": (GOOD, (.5, 9.3, 2), (2.20, 1.78, -.30), (.90, -.60, .20), 18, (), None),
-    "transfer": (GOOD, (13.4, 26.6, 3), (-1.00, -.72, .72), (.16, .16, .19), 34, TOOL, None),
-    "hit": (STOP, (14.4, 16.9, .7), (-.40, -.52, .52), (.38, .02, .23), 42, TOOL, None),
-    "slide": (ROUGH, (17.7, 20.8, .7), (-.36, -.50, .46), (.00, .00, .15), 45, TOOL, "fork"),
+    "carry": (GOOD, 34.4, (-.62, -.22, .60), (.09, .36, .40), 36, TOOL, None),
+    "pickup": (GOOD, 28.3, (-.35, -.75, .60), (.44, .00, .27), 40, TOOL, None),
+    "wafers": (GOOD, 41.9, (-.34, .08, .36), (.00, .50, .125), 47, TOOL, None),
+    "placed": (GOOD, 62.9, (-.68, -.50, .34), (.10, .24, .10), 36, TOOL, None),
+    "above": (GOOD, 24.4, (.70, .15, 2.40), (.70, .151, .00), 43, ABOVE, None),
+    "crash": (FAST, 18.0, (-.40, -.52, .52), (.38, .02, .23), 42, TOOL, None),
+    "drive": (GOOD, (.5, 22.7, 3), *looks.VIEWS["map"][:4], None),
+    "transfer": (GOOD, (26.8, 40.0, 3), (-1.00, -.72, .72), (.16, .16, .19), 34, TOOL, None),
+    "hit": (FAST, (16.2, 18.7, .7), (-.40, -.52, .52), (.38, .02, .23), 42, TOOL, None),
+    "slide": (ROUGH, (31.1, 34.2, .7), (-.36, -.50, .46), (.00, .00, .15), 45, TOOL, "fork"),
 }
 
 
@@ -43,7 +44,7 @@ def lamps(at):
             o.data.energy *= .04
         else:
             o.data.energy *= .65
-            o.data.color = cool if o.location.y < 0 else warm
+            o.data.color = cool if o.location.x > 3 else warm
     if at:
         area(Vector(at) + Vector((-.7, -.5, .8)), at, (.35, .35), 20, warm)
         area(Vector(at) + Vector((.55, .9, .75)), at, (.4, .8), 32, cool)
@@ -58,7 +59,7 @@ def gif(name, pictures):
 def take(name):
     recording, when, at, to, lens, hidden, rides = SHOTS[name]
     moving = isinstance(when, tuple)
-    film = Film(f"runs/{recording}_park0_0_0_mu0.3_dt0.0005.npy", moving, (320, 180) if QUICK else (640, 360))
+    film = Film(recording + ".npy", moving, (320, 180) if QUICK else (640, 360))
     looks.VIEWS[name] = at, to, lens, hidden, False
     film.view(name)
     scene, cam = bpy.context.scene, bpy.context.scene.camera

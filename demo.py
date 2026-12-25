@@ -17,11 +17,13 @@ STORY = [   # a video in docs/, or a title page: seconds, heading, lines
     "both_stop", "both_fast_turn", "both_bad_parking", "both_rough_arm",
     (8, "Can the simulators be trusted?", [
         "Gazebo's standard engine, DART, disagreed with Genesis twice:",
-        "in a stop at 3 m/s², and in a table turn of 0.9 s.",
+        "in the emergency stop in a corner, and in a table turn of 0.9 s.",
+        "Both times its cassettes slid less.",
         "So I tested friction alone: one cassette, pushed across a flat floor."]),
     "friction",
     (11, "What this shows", [
         "On a level fork, friction of 0.3 holds up to about 2.9 m/s².",
+        "A stop that is safe on a straight can be too hard in a corner.",
         "A small slide sideways can block the next pickup.",
         "A cassette can stay on the fork and still miss its target.",
         "Test the simulator first. With Bullet instead of DART, both cases matched Genesis."])]

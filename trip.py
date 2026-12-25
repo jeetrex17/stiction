@@ -27,49 +27,88 @@ from job import Job, LOADED_INERTIA, SHELF, report, score, table_parts, turned
 from motion import Profile
 
 SPEED = 0.8                          # top speed in m/s, as listed for a real 200 mm wafer fab robot
+GENTLE = 0.5                         # m/s^2: hardest push of speeding up, slowing down and cornering, at the robot's centre
+CORNER = 1.8                         # metres of driving for a quarter turn. Its tightest part then has a radius of 0.61 m
 DOCK_SPEED = 0.3                     # sideways, up to the tool
 HEAVY = 5000.0                       # kg. Far too heavy on purpose, so the wheels follow the plan almost exactly
+EASE = Profile("quintic", 1.0, 1.0).position       # from 0 to 1, starting and ending gently. Its steepest slope is PEAK
+PEAK = 1.875
+RADIUS = CORNER / (PEAK * np.pi / 2)
 
 
 class Drive:
-    """From the rack up the aisle, turning on the way, then sideways up to the tool."""
-    def __init__(self, stop=None, park=(0, 0, 0), speed=SPEED):
-        x, y, turn = L.RACK
-        self.begin, self.stop = np.array([x, y, np.radians(turn)]), stop
-        self.aisle = np.array([x, L.ROBOT[1], 0])
+    """From the rack down the storage bay, along the main aisle, up the tool's bay, then sideways up to the tool.
+    The robot faces the way it drives. It slows down for each corner and keeps one speed through it.
+    speed: top speed. Twice the speed means twice the speed everywhere, so four times the push.
+    stop: emergency stop, braking at this many m/s^2, halfway through the last "straight" or the last "corner"."""
+    def __init__(self, stop=None, park=(0, 0, 0), speed=SPEED, where="straight"):
+        gentle, slow = GENTLE * (speed / SPEED)**2, np.sqrt(GENTLE * RADIUS) * speed / SPEED         # slow: speed in a corner
+        points = np.array([L.RACK[:2], (L.RACK[0], L.AISLE), (L.LANE, L.AISLE), (L.LANE, L.ROBOT[1])])
+        bend = np.pi / 2 * EASE(np.linspace(0, 1, 10001))
+        reach = CORNER * np.trapezoid(np.cos(bend), dx=1e-4)                # a corner starts this far before the two lines meet
+        lengths = np.linalg.norm(np.diff(points, axis=0), axis=1) - reach * np.array([1, 2, 1])
+
+        # The speed plan: parts of (seconds, speed at the start, speed at the end, shape in between)
+        parts, self.starts = [(0.5, 0, 0, EASE)], []
+
+        def go(length, first, last, top):
+            """Speed up, keep going, slow down. On a short stretch the robot does not reach its top speed."""
+            top = min(top, np.sqrt((length * 2 * gentle / PEAK + first**2 + last**2) / 2))
+            ramps = PEAK / 2 / gentle * (2 * top**2 - first**2 - last**2)
+            parts.extend([(PEAK * (top - first) / gentle, first, top, EASE), ((length - ramps) / top, top, top, EASE),
+                          (PEAK * (top - last) / gentle, top, last, EASE)])
+
+        legs = [(lengths[0], 0, slow, speed), (CORNER, slow, slow, slow), (lengths[1], slow, slow, speed),
+                (CORNER, slow, slow, slow), (lengths[2], slow, 0, speed)]
+        for n, (length, first, last, top) in enumerate(legs):
+            self.starts.append(sum(p[0] for p in parts))                    # when each leg starts, and in the end the docking
+            if stop and n == dict(corner=3, straight=4)[where]:
+                go(length / 2, first, top, top)
+                self.brake = sum(p[0] for p in parts)
+                parts += [(top / stop, top, 0, lambda u: np.clip(u, 0, 1)), (1.0, 0, 0, EASE)]
+                length, first = length / 2 - top**2 / 2 / stop, 0
+                if length <= 0:
+                    raise ValueError(f"braking at {stop} m/s^2 is too weak to stop before the {where} ends")
+            go(length, first, last, top)
+        parts.append((0.3, 0, 0, EASE))
+        self.starts.append(sum(p[0] for p in parts))
+
+        # Add the speed up to get the distance driven. That gives the turn, and the turn gives the direction.
+        dt = 0.00025
+        self.t = np.arange(round(self.starts[-1] / dt) + 2) * dt
+        add = lambda f: np.concatenate([[0], np.cumsum((f[1:] + f[:-1]) / 2)]) * dt
+        v, start = np.zeros(len(self.t)), 0.0
+        for seconds, first, last, shape in parts:
+            now = (self.t >= start) & (self.t < start + seconds)
+            v[now] = first + (last - first) * shape((self.t[now] - start) / max(seconds, 1e-9))
+            start += seconds
+        s = add(v)
+        corners = lengths[0], lengths[0] + CORNER + lengths[1]              # metres driven when each corner starts
+        turn = np.radians(L.RACK[2]) - np.pi / 2 * sum(EASE((s - c) / CORNER) for c in corners)
+        self.path = np.c_[points[0, 0] - add(v * np.sin(turn)), points[0, 1] + add(v * np.cos(turn)), turn]
+
         self.end = np.array([*L.ROBOT[:2], 0]) + [park[0] / 1000, park[1] / 1000, np.radians(park[2])]
-        length = np.linalg.norm((self.aisle - self.begin)[:2])
-        self.up = Profile("quintic", 1.0, 1.875 * length / speed)            # 1.875: peak over average speed of a quintic
-        self.dock = Profile("quintic", 1.0, 1.875 * (x - L.ROBOT[0]) / DOCK_SPEED)
-        self.starts = [0.5]
-        if stop:                     # brake hard halfway, wait, then drive the rest
-            self.brake = speed / stop
-            done = 0.5 + speed * self.brake / 2 / length
-            if done >= 1:
-                raise ValueError(f"Braking at {stop:g} m/s^2 from {speed:g} m/s takes too long: the robot would pass the end of the aisle")
-            self.rest = Profile("quintic", 1 - done, 1.875 * (1 - done) * length / speed)
-            self.starts += [0.5 + self.up.time / 2, 0.5 + self.up.time / 2 + self.brake + 1.0]
-            self.starts.append(self.starts[-1] + self.rest.time + 0.3)
-            self.rate, self.done = speed / length, done
-        else:
-            self.starts.append(0.5 + self.up.time + 0.3)
+        self.dock = Profile("quintic", 1.0, PEAK * (L.LANE - L.ROBOT[0]) / DOCK_SPEED)
         self.time = self.starts[-1] + self.dock.time + 0.3
 
     def base(self, t):
         """Planned x, y and turn of the robot at each time in t."""
-        part = lambda move, start: move.position(np.clip(t - start, 0, move.time))
-        way = part(self.up, self.starts[0])
-        if self.stop:
-            s = np.clip(t - self.starts[1], 0, self.brake)
-            slow = 0.5 + self.rate * (s - s**2 / (2 * self.brake))
-            way = np.where(t < self.starts[1], way, slow + part(self.rest, self.starts[2]))
-        return (self.begin + way[:, None] * (self.aisle - self.begin)
-                + part(self.dock, self.starts[-1])[:, None] * (self.end - self.aisle))
+        docked = self.dock.position(np.clip(t - self.starts[-1], 0, self.dock.time))
+        return (np.array([np.interp(t, self.t, p) for p in self.path.T]).T
+                + docked[:, None] * (self.end - [L.LANE, L.ROBOT[1], 0]))
+
+    def pushes(self, t):
+        """By hand: how hard the robot pushes the cassette in each of its four boxes, in m/s^2, if none of them slides."""
+        x, y, turn = self.base(t).T
+        spots = [np.c_[x, y] + np.c_[np.cos(a) * -L.BOX_OUT + np.sin(a) * L.BOX_SIDE, np.sin(a) * -L.BOX_OUT - np.cos(a) * L.BOX_SIDE]
+                 for a in (turn - n * np.pi / 2 for n in range(4))]
+        dt = t[1] - t[0]
+        return np.array([np.linalg.norm(np.gradient(np.gradient(p, dt, axis=0), dt, axis=0), axis=1) for p in spots]).T
 
 
 class Trip:
-    def __init__(self, accel=1.5, other=0.8, turn=3.0, stop=None, park=(0, 0, 0), speed=SPEED):
-        self.drive = Drive(stop, park, speed)
+    def __init__(self, accel=1.5, other=0.8, turn=3.0, stop=None, park=(0, 0, 0), speed=SPEED, where="straight"):
+        self.drive = Drive(stop, park, speed, where)
         self.job = Job(accel, other, turn, begin=self.drive.time, stowed=True)
         self.t = self.job.t
 
@@ -227,10 +266,11 @@ def run(trip, mu=d.FRICTION, dt=0.0005, base_mass=HEAVY, gazebo=False, square=Fa
 
 
 def file_name(accel=1.5, other=0.8, turn=3.0, stop=None, park=(0, 0, 0), speed=SPEED, mu=d.FRICTION, dt=0.0005, base=HEAVY,
-              gazebo=False, square=False):
+              gazebo=False, square=False, where="straight"):
     """Where a trip is saved, without the ending. Every option has to show up in it, or one run could overwrite another."""
     name = f"runs/trip_accel{accel:g}_turn{turn:g}_stop{stop or 0:g}_park{'_'.join(f'{v:g}' for v in park)}_mu{mu:g}_dt{dt:g}"
     return (name + f"_other{other:g}" * (other != 0.8) + f"_base{base:g}" * (base != HEAVY) + f"_speed{speed:g}" * (speed != SPEED)
+            + "_corner" * (where == "corner")
             + "_gazebo" * gazebo + "_square" * square)
 
 
@@ -240,8 +280,9 @@ if __name__ == "__main__":
     p.add_argument("--other", type=float, default=0.8, help="peak acceleration of the arm's other moves, m/s^2")
     p.add_argument("--turn", type=float, default=3.0, help="seconds for a quarter turn of the table")
     p.add_argument("--stop", type=float, help="emergency stop on the way, braking at this many m/s^2")
+    p.add_argument("--where", choices=("straight", "corner"), default="straight", help="with --stop: where it brakes")
     p.add_argument("--park", type=float, nargs=3, default=(0, 0, 0), help="parking error: x mm, y mm, degrees")
-    p.add_argument("--speed", type=float, default=SPEED, help="top speed up the aisle, m/s")
+    p.add_argument("--speed", type=float, default=SPEED, help="top speed, m/s. Corners get faster by the same factor")
     p.add_argument("--gazebo", action="store_true", help="simulate in Gazebo instead of Genesis")
     p.add_argument("--square", action="store_true", help="with --gazebo: use its standard engine, with friction limits like a square")
     p.add_argument("--mu", type=float, default=d.FRICTION)
@@ -252,9 +293,11 @@ if __name__ == "__main__":
         p.error("accelerations, times, speeds, masses and friction cannot be negative, and only --stop and --mu can be 0")
     if abs(round(0.002 / a.dt) * a.dt - 0.002) > 1e-9:
         p.error("--dt must fit a whole number of times into 0.002 s, because the log keeps one row every 2 ms")
+    if a.where == "corner" and not a.stop:
+        p.error("--where only says where the emergency stop happens, so it needs --stop")
     if a.square and not a.gazebo:
         p.error("--square is an engine of Gazebo, so it needs --gazebo")
-    clock, trip = time.time(), Trip(a.accel, a.other, a.turn, a.stop, a.park, a.speed)
+    clock, trip = time.time(), Trip(a.accel, a.other, a.turn, a.stop, a.park, a.speed, a.where)
     log, stop = run(trip, a.mu, a.dt, a.base, a.gazebo, a.square)
     result = score(log, trip.job)
     os.makedirs("runs", exist_ok=True)

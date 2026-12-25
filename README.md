@@ -6,7 +6,7 @@
 
 The orange fork has no motor and no clamp. Friction alone keeps the cassette still, so when the robot moves too hard, the cassette slides. I work out by hand when that happens, then test it in two physics simulators, Gazebo and Genesis.
 
-**[Watch the demo](docs/demo.mp4)** (2 minutes) · [All results and details](DETAILS.md) · [Install](INSTALL.md)
+**[Watch the demo](https://jeetrex17.github.io/stiction/docs/demo.mp4)** (2 minutes) · [All results and details](DETAILS.md) · [Install](INSTALL.md)
 
 ## What happens
 
@@ -25,12 +25,12 @@ I broke the trip one mistake at a time. Both simulators agree on every row:
 
 | Mistake | Result | Video |
 |---|---|---|
-| None | Lands less than 1 mm off | [Watch](docs/both_good.mp4) |
-| Takes corners at 1.24 m/s, not 0.55 | Slides up to 11 mm, **arm stops** | [Watch](docs/both_too_fast.mp4) |
-| Emergency stop in a corner, 2.5 m/s² | Slides 7 mm and **lands 7 mm off** | [Watch](docs/both_stop.mp4) |
-| Table turns in 0.8 s, not 3 | Slides 12 to 13 mm, **arm stops** | [Watch](docs/both_fast_turn.mp4) |
-| Parks 5 mm and 1° off | **Lands about 9.5 mm off** | [Watch](docs/both_bad_parking.mp4) |
-| Arm carries at 4.5 m/s², not 1.5 | **Lands 28 to 30 mm off** | [Watch](docs/both_rough_arm.mp4) |
+| None | Lands less than 1 mm off | [Watch](https://jeetrex17.github.io/stiction/docs/both_good.mp4) |
+| Takes corners at 1.24 m/s, not 0.55 | Slides up to 11 mm, **arm stops** | [Watch](https://jeetrex17.github.io/stiction/docs/both_too_fast.mp4) |
+| Emergency stop in a corner, 2.5 m/s² | Slides 7 mm and **lands 7 mm off** | [Watch](https://jeetrex17.github.io/stiction/docs/both_stop.mp4) |
+| Table turns in 0.8 s, not 3 | Slides 12 to 13 mm, **arm stops** | [Watch](https://jeetrex17.github.io/stiction/docs/both_fast_turn.mp4) |
+| Parks 5 mm and 1° off | **Lands about 9.5 mm off** | [Watch](https://jeetrex17.github.io/stiction/docs/both_bad_parking.mp4) |
+| Arm carries at 4.5 m/s², not 1.5 | **Lands 28 to 30 mm off** | [Watch](https://jeetrex17.github.io/stiction/docs/both_rough_arm.mp4) |
 
 ## What I learned
 

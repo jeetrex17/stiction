@@ -25,7 +25,7 @@ Here the fork follows its planned path almost exactly, to within 0.03 mm. The di
 | Quintic | 0.95 s | 0.3 | 2.4 mm | 2.4 mm | 2.4 mm | Placed |
 | Trapezoid | 0.8 s | 0.2 | 91.8 mm | 91.5 mm | 91.4 mm | **Dropped** |
 
-The last row is the same move as the second one, with a little less friction. The cassette slides past the edge of the stand and falls. Watch it [placed](docs/placed_trapezoid_0.8s_mu0.3.mp4) and [dropped](docs/dropped_trapezoid_0.8s_mu0.2.mp4).
+The last row is the same move as the second one, with a little less friction. The cassette slides past the edge of the stand and falls. Watch it [placed](https://jeetrex17.github.io/stiction/docs/placed_trapezoid_0.8s_mu0.3.mp4) and [dropped](https://jeetrex17.github.io/stiction/docs/dropped_trapezoid_0.8s_mu0.2.mp4).
 
 ## Results with a simulated arm
 
@@ -71,7 +71,7 @@ These rates compare motions. They are not a prediction for a real factory, becau
 
 ![The mobile robot at the tool, holding a cassette over a stand](docs/cell.png)
 
-A mobile robot carries four cassettes in boxes on a turntable. It lifts one out, puts it on the far stand, turns the table a quarter turn, and puts the next one on the near stand. [Watch the fastest one](docs/job.mp4) at double speed.
+A mobile robot carries four cassettes in boxes on a turntable. It lifts one out, puts it on the far stand, turns the table a quarter turn, and puts the next one on the near stand. [Watch the fastest one](https://jeetrex17.github.io/stiction/docs/job.mp4) at double speed.
 
 Nothing is clamped here either. Friction, the low box walls and the back of the fork are all that hold the cassettes, also while the table turns. Every move uses the quintic profile, with friction 0.3. Slide and landing error are the worse of the two moved cassettes. Until the fork reached for them, cassettes moved at most 0.08 mm in their boxes.
 
@@ -104,19 +104,19 @@ Two different limits happen to be 5 mm, and both are drawn in red:
 
 | What goes wrong | How hard | Gazebo | Genesis | Video |
 |---|---|---|---|---|
-| Nothing | | Both land within 0.8 mm | Both land within 0.3 mm | [Watch](docs/both_good.mp4) |
+| Nothing | | Both land within 0.8 mm | Both land within 0.3 mm | [Watch](https://jeetrex17.github.io/stiction/docs/both_good.mp4) |
 | Robot drives too fast (normally 0.8 m/s, and 0.55 in corners) | 1.5 m/s, and 1.04 in corners | Friction holds | The same | |
-| | 1.8 m/s, and 1.24 in corners | Three of the four slide, up to 11 mm. The fork hits the first one and **the arm stops** | The same | [Watch](docs/both_too_fast.mp4) |
+| | 1.8 m/s, and 1.24 in corners | Three of the four slide, up to 11 mm. The fork hits the first one and **the arm stops** | The same | [Watch](https://jeetrex17.github.io/stiction/docs/both_too_fast.mp4) |
 | Emergency stop while driving | 2.5 m/s², on a straight | Friction holds | The same | |
-| | 2.5 m/s², in a corner | Two of the four slide, up to 7.5 mm. The first **lands 7.3 mm off** | The same, up to 7.1 mm. The first **lands 7.0 mm off** | [Watch](docs/both_stop.mp4) |
+| | 2.5 m/s², in a corner | Two of the four slide, up to 7.5 mm. The first **lands 7.3 mm off** | The same, up to 7.1 mm. The first **lands 7.0 mm off** | [Watch](https://jeetrex17.github.io/stiction/docs/both_stop.mp4) |
 | | 4 m/s², on a straight | All four slide, 7 to 11 mm. The first **lands 6.9 mm off**, and **the arm stops** at the second | The same | |
 | Table turns too fast (normally 3 s) | 1.0 s | Friction holds | The same | |
-| | 0.9 s and 0.8 s | Cassettes slide 12 to 13 mm. **The arm stops** at the second one | The same, 12 mm | [Watch](docs/both_fast_turn.mp4) |
+| | 0.9 s and 0.8 s | Cassettes slide 12 to 13 mm. **The arm stops** at the second one | The same, 12 mm | [Watch](https://jeetrex17.github.io/stiction/docs/both_fast_turn.mp4) |
 | Robot parks in the wrong place | 5 mm too far from the tool | Lands 4.7 mm off, just inside the 5 mm limit | Lands 4.8 mm off | |
-| | 5 mm along the tool, and turned 1 degree | **Lands 9.5 mm off** | **Lands 9.6 mm off** | [Watch](docs/both_bad_parking.mp4) |
-| Arm carries too hard (normally 1.5 m/s²) | 4.5 m/s² | **Slides and lands 30 mm off** | **Slides and lands 28 mm off** | [Watch](docs/both_rough_arm.mp4) |
+| | 5 mm along the tool, and turned 1 degree | **Lands 9.5 mm off** | **Lands 9.6 mm off** | [Watch](https://jeetrex17.github.io/stiction/docs/both_bad_parking.mp4) |
+| Arm carries too hard (normally 1.5 m/s²) | 4.5 m/s² | **Slides and lands 30 mm off** | **Slides and lands 28 mm off** | [Watch](https://jeetrex17.github.io/stiction/docs/both_rough_arm.mp4) |
 
-There are also two realistic films, drawn by Blender from the Genesis recordings: [the good trip](docs/trip.mp4) and [four mistakes](docs/mistakes.mp4).
+There are also two realistic films, drawn by Blender from the Genesis recordings: [the good trip](https://jeetrex17.github.io/stiction/docs/trip.mp4) and [four mistakes](https://jeetrex17.github.io/stiction/docs/mistakes.mp4).
 
 - **The same limit decides driving, turning and carrying.** On a level surface, friction of 0.3 can hold 2.9 m/s². By hand calculation, a table turn in 1.0 s pushes the cassettes with 2.8 m/s², and in 0.9 s with 3.5 m/s².
 - **The same stop can be safe or not.** The robot is still turning when it brakes in a corner, so each box feels a different push. In the stop at 2.5 m/s², a hand calculation gives 2.5 m/s² for every box on a straight, but 3.8, 3.1, 1.3 and 2.6 m/s² in the corner. Only the two above 2.9 slide.
@@ -129,7 +129,7 @@ There are also two realistic films, drawn by Blender from the Genesis recordings
 
 With Gazebo's standard engine, two close calls end differently from Genesis: the stop in the corner and the 0.9 s turn. The machine, plan and motors are the same, so the difference has to be in the physics.
 
-A simple test found it. `check_friction.py` pushes a cassette on a flat floor, equally hard in four directions. By hand calculation it should slide 9.14 mm during the push, whichever way it goes. The table shows that part. [Watch it](docs/friction.mp4): there you also see it coast another 1.42 mm, so it stops at 10.56 mm.
+A simple test found it. `check_friction.py` pushes a cassette on a flat floor, equally hard in four directions. By hand calculation it should slide 9.14 mm during the push, whichever way it goes. The table shows that part. [Watch it](https://jeetrex17.github.io/stiction/docs/friction.mp4): there you also see it coast another 1.42 mm, so it stops at 10.56 mm.
 
 | Pushed at | 0° | 22.5° | 45° | 90° |
 |---|---|---|---|---|
